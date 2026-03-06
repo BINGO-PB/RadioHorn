@@ -6,15 +6,15 @@ BINGO Collaboration - 2026
 Gera dados simulados e testa o visualizador espectral.
 """
 
-import os
 import sys
 import tempfile
 from datetime import datetime
+from pathlib import Path
 
 import h5py
 import numpy as np
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+sys.path.insert(0, str(Path(__file__).parent / ".." / "src"))
 
 import tkinter as tk
 

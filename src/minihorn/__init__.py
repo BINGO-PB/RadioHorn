@@ -9,12 +9,30 @@ Copyright (c) 2026 BINGO Collaboration
 Last modified: 2026-03-06
 """
 
-__version__ = "0.1.0"
-__author__ = "BINGO Collaboration"
-__email__ = "contact@bingo-collaboration.org"
+from ._version import __author__, __copyright__, __version__
 
-# Importações principais
-from .dummy_source import DummySource
-from .spectrometer_core import Spectrometer
+# Importações dos subpacotes
+from .spectrometer import (
+    AstronomicalSignalGenerator,
+    DummySource,
+    HDF5Writer,
+    ObservationMetadata,
+    QueueSink,
+    Spectrometer,
+    SpectrometerMonitor,
+    WriterThread,
+)
+from .viewer import MinihornScientificViewer, create_app
 
-__all__ = ["Spectrometer", "DummySource"]
+__all__ = [
+    "Spectrometer",
+    "DummySource",
+    "AstronomicalSignalGenerator",
+    "HDF5Writer",
+    "SpectrometerMonitor",
+    "QueueSink",
+    "ObservationMetadata",
+    "WriterThread",
+    "MinihornScientificViewer",
+    "create_app",
+]

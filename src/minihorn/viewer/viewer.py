@@ -1,558 +1,603 @@
-# /home/lbaros/BAROSI/PYTHONIA/BINGO-PB/Minihorn/src/minihorn/viewer/viewer.py
+# src/minihorn/viewer/viewer.py
 """
-Minihorn Spectrometer Viewer - Interface para visualização de dados espectrais
+Minihorn Scientific Viewer - Visualizador interativo para dados espectrais
 BINGO Collaboration - 2026
 Última modificação: 2026-03-06
 
-Visualizador interativo para dados de espectrômetro de radioastronomia.
-Suporta visualização em tempo real e análise de dados armazenados.
+Visualizador científico baseado em Panel + HoloViews para análise de dados
+de espectrômetro de radioastronomia em tempo real.
+
+Funcionalidades:
+- Waterfall interativo em tempo real
+- Clique para light curves e espectros
+- Baseline subtraction (ARPLS)
+- Detecção de RFI (MAD)
+- Smoothing gaussiano
+- Mapa galáctico Mollweide
+- Telemetria de coordenadas
+- Resampling temporal
 """
 
-import os
-import threading
-import time
-import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
-from typing import List, Optional
+import argparse
+from pathlib import Path
+from typing import Optional, Tuple
 
 import h5py
-import matplotlib.pyplot as plt
+import holoviews as hv
 import numpy as np
-from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
+import panel as pn
+import xarray as xr
+from scipy import sparse
+from scipy.ndimage import gaussian_filter1d
+from scipy.sparse.linalg import spsolve
+
+try:
+    import astropy.units as u
+    from astropy.coordinates import AltAz, EarthLocation, Galactic, SkyCoord
+    from astropy.time import Time
+
+    ASTROPY_AVAILABLE = True
+except ImportError:
+    ASTROPY_AVAILABLE = False
+    print("Warning: Astropy not available - galactic coordinates disabled")
+
+pn.extension()
+hv.extension("bokeh")
+
+# ------------------------------------------------
+# CONFIGURATION
+# ------------------------------------------------
+
+# BINGO telescope location (Paraíba, Brazil)
+if ASTROPY_AVAILABLE:
+    SITE = EarthLocation(lat=-7.23 * u.deg, lon=-35.88 * u.deg, height=550 * u.m)
+
+BUFFER_LINES = 500
+DEFAULT_FILE = "spectrometer.h5"
+
+# ------------------------------------------------
+# GLOBAL STATE
+# ------------------------------------------------
+
+# Data buffers
+waterfall_buffer = None
+freq_array = None
+nchan = 0
+last_index = 0
+ds = None
+
+# ------------------------------------------------
+# BASELINE SUBTRACTION (ARPLS)
+# ------------------------------------------------
 
 
-class SpectralViewer:
+def arpls(y: np.ndarray, lam: float = 1e5, max_iter: int = 10) -> np.ndarray:
     """
-    Visualizador interativo para dados espectrais do Minihorn.
+    Asymmetric Least Squares baseline correction.
 
-    Funcionalidades:
-    - Visualização em tempo real de arquivos HDF5
-    - Análise estatística básica
-    - Exportação de gráficos
-    - Interface gráfica amigável
+    Args:
+        y: Input spectrum
+        lam: Smoothing parameter
+        max_iter: Maximum iterations
+
+    Returns:
+        Baseline-corrected spectrum
     """
+    L = len(y)
 
-    def __init__(self, root: tk.Tk):
-        self.root = root
-        self.root.title("Minihorn Spectrometer Viewer - BINGO Collaboration")
-        self.root.geometry("1200x800")
+    if L < 3:
+        return y
 
-        # Variáveis de controle
-        self.current_file: Optional[str] = None
-        self.hdf5_file: Optional[h5py.File] = None
-        self.is_monitoring = False
-        self.monitoring_thread: Optional[threading.Thread] = None
+    D = sparse.diags([1, -2, 1], [0, 1, 2], shape=(L - 2, L))
+    H = lam * D.T @ D
 
-        # Dados espectrais
-        self.frequencies: Optional[np.ndarray] = None
-        self.spectrum_data: Optional[np.ndarray] = None
-        self.timestamps: List[str] = []
-        self.spectrum_history: List[np.ndarray] = []
-        self.max_history = 100  # Máximo de espectros no histórico
+    w = np.ones(L)
 
-        # Configurar interface
-        self._setup_ui()
-        self._setup_plots()
+    for _ in range(max_iter):
+        W = sparse.spdiags(w, 0, L, L)
+        Z = W + H
+        z = spsolve(Z, w * y)
+        w = np.where(y > z, 0.1, 1)
 
-        # Protocolo de fechamento
-        self.root.protocol("WM_DELETE_WINDOW", self._on_closing)
+    return y - z
 
-    def _setup_ui(self):
-        """Configurar interface gráfica."""
-        # Frame principal
-        main_frame = ttk.Frame(self.root)
-        main_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
 
-        # Barra de controle superior
-        control_frame = ttk.Frame(main_frame)
-        control_frame.pack(fill=tk.X, pady=(0, 10))
+# ------------------------------------------------
+# RFI DETECTION (MAD)
+# ------------------------------------------------
 
-        # Botões de controle
-        ttk.Button(
-            control_frame, text="Abrir Arquivo HDF5", command=self._open_file
-        ).pack(side=tk.LEFT, padx=(0, 5))
 
-        ttk.Button(
-            control_frame, text="Iniciar Monitoramento", command=self._start_monitoring
-        ).pack(side=tk.LEFT, padx=(0, 5))
+def mad_mask(spec: np.ndarray, threshold: float = 6.0) -> np.ndarray:
+    """
+    RFI detection using Median Absolute Deviation.
 
-        ttk.Button(
-            control_frame, text="Parar Monitoramento", command=self._stop_monitoring
-        ).pack(side=tk.LEFT, padx=(0, 5))
+    Args:
+        spec: Input spectrum
+        threshold: Detection threshold in MAD units
 
-        ttk.Button(control_frame, text="Salvar Gráfico", command=self._save_plot).pack(
-            side=tk.LEFT, padx=(0, 5)
+    Returns:
+        Boolean mask of RFI channels
+    """
+    med = np.median(spec)
+    mad = np.median(np.abs(spec - med))
+
+    if mad == 0:
+        return np.zeros_like(spec, dtype=bool)
+
+    return np.abs(spec - med) > threshold * mad
+
+
+# ------------------------------------------------
+# DATA STREAMING
+# ------------------------------------------------
+
+
+def read_new_data(file_path: str) -> Optional[np.ndarray]:
+    """Read new data from HDF5 file."""
+    global last_index
+
+    try:
+        with h5py.File(file_path, "r") as f:
+            if "waterfall" not in f:
+                return None
+
+            data = f["waterfall"]
+            n = data.shape[0]
+
+            if n > last_index:
+                new = data[last_index:n]
+                last_index = n
+                return new
+
+    except (OSError, KeyError):
+        pass
+
+    return None
+
+
+def update_buffer(new_data: np.ndarray) -> None:
+    """Update circular buffer with new data."""
+    global waterfall_buffer
+
+    if waterfall_buffer is None:
+        return
+
+    k = new_data.shape[0]
+
+    if k >= BUFFER_LINES:
+        waterfall_buffer[:] = new_data[-BUFFER_LINES:]
+    else:
+        waterfall_buffer = np.roll(waterfall_buffer, -k, axis=0)
+        waterfall_buffer[-k:] = new_data
+
+
+# ------------------------------------------------
+# COORDINATE CONVERSIONS
+# ------------------------------------------------
+
+
+def compute_galactic_coords() -> Tuple[np.ndarray, np.ndarray]:
+    """Convert Alt/Az to Galactic coordinates."""
+    if not ASTROPY_AVAILABLE or ds is None:
+        return np.array([]), np.array([])
+
+    try:
+        alt = ds.alt.values if hasattr(ds, "alt") else np.array([45.0])
+        az = ds.az.values if hasattr(ds, "az") else np.array([180.0])
+        time_vals = (
+            ds.time.values if hasattr(ds, "time") else np.array(["2026-01-01T00:00:00"])
         )
 
-        # Label de status
-        self.status_var = tk.StringVar(value="Pronto")
-        ttk.Label(control_frame, textvariable=self.status_var).pack(side=tk.RIGHT)
+        l_list, b_list = [], []
 
-        # Frame para plots
-        plot_frame = ttk.Frame(main_frame)
-        plot_frame.pack(fill=tk.BOTH, expand=True)
-
-        # Notebook para abas
-        self.notebook = ttk.Notebook(plot_frame)
-        self.notebook.pack(fill=tk.BOTH, expand=True)
-
-        # Aba do espectro atual
-        self.spectrum_frame = ttk.Frame(self.notebook)
-        self.notebook.add(self.spectrum_frame, text="Espectro Atual")
-
-        # Aba da cascata (waterfall)
-        self.waterfall_frame = ttk.Frame(self.notebook)
-        self.notebook.add(self.waterfall_frame, text="Cascata Temporal")
-
-        # Aba de estatísticas
-        self.stats_frame = ttk.Frame(self.notebook)
-        self.notebook.add(self.stats_frame, text="Estatísticas")
-
-        # Frame de informações
-        info_frame = ttk.LabelFrame(main_frame, text="Informações do Arquivo")
-        info_frame.pack(fill=tk.X, pady=(10, 0))
-
-        # Texto de informações
-        self.info_text = tk.Text(info_frame, height=6, wrap=tk.WORD)
-        self.info_text.pack(fill=tk.X, padx=5, pady=5)
-
-        scrollbar = ttk.Scrollbar(
-            info_frame, orient=tk.VERTICAL, command=self.info_text.yview
-        )
-        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
-        self.info_text.config(yscrollcommand=scrollbar.set)
-
-    def _setup_plots(self):
-        """Configurar gráficos matplotlib."""
-        # Gráfico do espectro atual
-        self.fig_spectrum, self.ax_spectrum = plt.subplots(figsize=(10, 6))
-        self.ax_spectrum.set_xlabel("Frequência (MHz)")
-        self.ax_spectrum.set_ylabel("Potência (dB)")
-        self.ax_spectrum.set_title("Espectro de Potência - Linha H I")
-        self.ax_spectrum.grid(True, alpha=0.3)
-
-        # Incorporar no tkinter
-        self.canvas_spectrum = FigureCanvasTkAgg(self.fig_spectrum, self.spectrum_frame)
-        self.canvas_spectrum.draw()
-        self.canvas_spectrum.get_tk_widget().pack(fill=tk.BOTH, expand=True)
-
-        # Toolbar de navegação
-        toolbar_spectrum = NavigationToolbar2Tk(
-            self.canvas_spectrum, self.spectrum_frame
-        )
-        toolbar_spectrum.update()
-
-        # Gráfico cascata (waterfall)
-        self.fig_waterfall, self.ax_waterfall = plt.subplots(figsize=(10, 6))
-        self.ax_waterfall.set_xlabel("Frequência (MHz)")
-        self.ax_waterfall.set_ylabel("Tempo")
-        self.ax_waterfall.set_title("Cascata Temporal dos Espectros")
-
-        self.canvas_waterfall = FigureCanvasTkAgg(
-            self.fig_waterfall, self.waterfall_frame
-        )
-        self.canvas_waterfall.draw()
-        self.canvas_waterfall.get_tk_widget().pack(fill=tk.BOTH, expand=True)
-
-        toolbar_waterfall = NavigationToolbar2Tk(
-            self.canvas_waterfall, self.waterfall_frame
-        )
-        toolbar_waterfall.update()
-
-        # Configurar frame de estatísticas
-        self._setup_stats_tab()
-
-    def _setup_stats_tab(self):
-        """Configurar aba de estatísticas."""
-        stats_container = ttk.Frame(self.stats_frame)
-        stats_container.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
-
-        # Estatísticas básicas
-        basic_frame = ttk.LabelFrame(stats_container, text="Estatísticas Básicas")
-        basic_frame.pack(fill=tk.X, pady=(0, 10))
-
-        self.stats_labels = {}
-        stats_items = [
-            ("Frequência Central:", "center_freq"),
-            ("Largura de Banda:", "bandwidth"),
-            ("Resolução Espectral:", "resolution"),
-            ("Potência Média:", "mean_power"),
-            ("Potência RMS:", "rms_power"),
-            ("Pico Máximo:", "max_power"),
-            ("SNR Estimado:", "snr"),
-        ]
-
-        for i, (label, key) in enumerate(stats_items):
-            ttk.Label(basic_frame, text=label).grid(
-                row=i, column=0, sticky=tk.W, padx=5, pady=2
+        for i in range(len(alt)):
+            altaz = SkyCoord(
+                alt=alt[i] * u.deg,
+                az=az[i] * u.deg,
+                frame=AltAz(obstime=Time(time_vals[i]), location=SITE),
             )
-            self.stats_labels[key] = ttk.Label(basic_frame, text="N/A")
-            self.stats_labels[key].grid(row=i, column=1, sticky=tk.W, padx=5, pady=2)
 
-        # Gráfico de estatísticas temporais
-        self.fig_stats, self.ax_stats = plt.subplots(figsize=(8, 4))
-        self.ax_stats.set_xlabel("Tempo")
-        self.ax_stats.set_ylabel("Potência Média (dB)")
-        self.ax_stats.set_title("Evolução da Potência Média")
-        self.ax_stats.grid(True, alpha=0.3)
+            gal = altaz.transform_to(Galactic)
+            l_list.append(gal.l.deg)
+            b_list.append(gal.b.deg)
 
-        self.canvas_stats = FigureCanvasTkAgg(self.fig_stats, stats_container)
-        self.canvas_stats.draw()
-        self.canvas_stats.get_tk_widget().pack(fill=tk.BOTH, expand=True)
+        l_array = np.array(l_list)
+        b_array = np.array(b_list)
 
-    def _open_file(self):
-        """Abrir arquivo HDF5."""
-        filename = filedialog.askopenfilename(
-            title="Selecionar arquivo HDF5",
-            filetypes=[("HDF5 files", "*.h5 *.hdf5"), ("All files", "*.*")],
+        # Convert to Mollweide coordinates
+        l_array = (l_array + 180) % 360 - 180
+
+        return l_array, b_array
+
+    except Exception:
+        return np.array([0.0]), np.array([0.0])
+
+
+def current_coordinates() -> Tuple[float, float, float, float]:
+    """Get current telescope coordinates."""
+    if not ASTROPY_AVAILABLE or ds is None:
+        return 45.0, 180.0, 0.0, 0.0
+
+    try:
+        alt = (
+            ds.alt.values[-1] if hasattr(ds, "alt") and len(ds.alt.values) > 0 else 45.0
+        )
+        az = ds.az.values[-1] if hasattr(ds, "az") and len(ds.az.values) > 0 else 180.0
+        time_val = (
+            ds.time.values[-1]
+            if hasattr(ds, "time") and len(ds.time.values) > 0
+            else "2026-01-01T00:00:00"
         )
 
-        if filename:
+        altaz = SkyCoord(
+            alt=alt * u.deg,
+            az=az * u.deg,
+            frame=AltAz(obstime=Time(time_val), location=SITE),
+        )
+
+        gal = altaz.transform_to(Galactic)
+        l = (gal.l.deg + 180) % 360 - 180
+        b = gal.b.deg
+
+        return alt, az, l, b
+
+    except Exception:
+        return 45.0, 180.0, 0.0, 0.0
+
+
+# ------------------------------------------------
+# VISUALIZATION FUNCTIONS
+# ------------------------------------------------
+
+
+def create_waterfall_plot(dyn_range: Tuple[float, float]) -> hv.Image:
+    """Create waterfall plot."""
+    if waterfall_buffer is None or freq_array is None:
+        return hv.Image(([], [], []))
+
+    clipped = np.clip(waterfall_buffer, dyn_range[0], dyn_range[1])
+
+    return hv.Image(
+        (freq_array / 1e6, np.arange(BUFFER_LINES), clipped.T),
+        ["Frequency (MHz)", "Time"],
+        "Power",
+    ).opts(cmap="viridis", frame_height=400, responsive=True, tools=["hover"])
+
+
+def create_lightcurve(freq_x: float) -> hv.Curve:
+    """Create light curve for selected frequency."""
+    if waterfall_buffer is None or freq_array is None:
+        return hv.Curve(([0], [0]))
+
+    freq_idx = np.argmin(np.abs(freq_array / 1e6 - freq_x))
+    data = waterfall_buffer[:, freq_idx]
+
+    return hv.Curve((np.arange(len(data)), data), "Time", "Power").opts(
+        frame_height=250, responsive=True
+    )
+
+
+def create_spectrum(time_y: float, baseline_on: bool, smooth_sigma: int) -> hv.Overlay:
+    """Create spectrum for selected time."""
+    if waterfall_buffer is None or freq_array is None:
+        return hv.Curve(([0], [0])) * hv.Points(([0], [0]))
+
+    time_idx = int(time_y)
+    if time_idx >= BUFFER_LINES:
+        time_idx = BUFFER_LINES - 1
+
+    spec = waterfall_buffer[time_idx, :].copy()
+
+    # Apply baseline correction if requested
+    if baseline_on:
+        spec = arpls(spec)
+
+    # Apply smoothing if requested
+    if smooth_sigma > 0:
+        spec = gaussian_filter1d(spec, smooth_sigma)
+
+    # Detect RFI
+    rfi_mask = mad_mask(spec)
+
+    # Create plots
+    spectrum_curve = hv.Curve(
+        (freq_array / 1e6, spec), "Frequency (MHz)", "Power"
+    ).opts(frame_height=250, responsive=True)
+
+    if np.any(rfi_mask):
+        rfi_points = hv.Points((freq_array[rfi_mask] / 1e6, spec[rfi_mask])).opts(
+            color="red", size=5
+        )
+        return spectrum_curve * rfi_points
+
+    return spectrum_curve
+
+
+def create_average_spectrum() -> hv.Curve:
+    """Create average spectrum."""
+    if waterfall_buffer is None or freq_array is None:
+        return hv.Curve(([0], [0]))
+
+    avg_spec = np.mean(waterfall_buffer, axis=0)
+
+    return hv.Curve((freq_array / 1e6, avg_spec), "Frequency (MHz)", "Power").opts(
+        frame_height=200, responsive=True
+    )
+
+
+def create_galactic_map() -> hv.Overlay:
+    """Create galactic coordinate map."""
+    if not ASTROPY_AVAILABLE:
+        return hv.Curve([])
+
+    # Create grid
+    lon_grid = np.linspace(-180, 180, 360)
+    lat_grid_lines = []
+    lon_grid_lines = []
+
+    # Latitude lines
+    for lat in [-60, -30, 0, 30, 60]:
+        lat_grid_lines.append(hv.Curve((lon_grid, np.full_like(lon_grid, lat))))
+
+    # Longitude lines
+    for lon0 in range(-180, 181, 60):
+        lat_vals = np.linspace(-90, 90, 200)
+        lon_grid_lines.append(hv.Curve((np.full_like(lat_vals, lon0), lat_vals)))
+
+    grid = hv.Overlay(lat_grid_lines + lon_grid_lines).opts(
+        hv.opts.Curve(color="gray", alpha=0.3)
+    )
+
+    # Galactic plane
+    galactic_plane = hv.Curve((lon_grid, np.zeros_like(lon_grid))).opts(
+        color="yellow", line_width=2
+    )
+
+    # Beam trajectory
+    l_coords, b_coords = compute_galactic_coords()
+
+    if len(l_coords) > 0:
+        trajectory = hv.Scatter((l_coords, b_coords, np.arange(len(l_coords)))).opts(
+            cmap="viridis", color="Time", size=4
+        )
+
+        # Current position
+        current_pos = hv.Points([(l_coords[-1], b_coords[-1])]).opts(
+            color="red", size=10, alpha=0.8
+        )
+
+        return grid * galactic_plane * trajectory * current_pos
+
+    return grid * galactic_plane
+
+
+# ------------------------------------------------
+# MAIN APPLICATION CLASS
+# ------------------------------------------------
+
+
+class MinihornScientificViewer:
+    """Main scientific viewer application."""
+
+    def __init__(self, file_path: str = DEFAULT_FILE):
+        self.file_path = file_path
+        self.setup_data()
+        self.create_widgets()
+        self.setup_streams()
+        self.create_layout()
+
+    def setup_data(self) -> None:
+        """Initialize data structures."""
+        global waterfall_buffer, freq_array, nchan, ds
+
+        # Try to load dataset
+        if Path(self.file_path).exists():
             try:
-                # Fechar arquivo anterior se existir
-                if self.hdf5_file:
-                    self.hdf5_file.close()
-
-                self.hdf5_file = h5py.File(filename, "r")
-                self.current_file = filename
-                self._load_file_info()
-                self._load_spectrum_data()
-                self.status_var.set(f"Arquivo carregado: {os.path.basename(filename)}")
-
-            except Exception as e:
-                messagebox.showerror("Erro", f"Erro ao abrir arquivo:\n{str(e)}")
-                self.status_var.set("Erro ao carregar arquivo")
-
-    def _load_file_info(self):
-        """Carregar informações do arquivo HDF5."""
-        if not self.hdf5_file:
-            return
-
-        info_text = f"Arquivo: {os.path.basename(self.current_file)}\n"
-        info_text += (
-            f"Tamanho: {os.path.getsize(self.current_file) / 1024 / 1024:.1f} MB\n\n"
-        )
-
-        # Metadados
-        if "metadata" in self.hdf5_file.attrs:
-            for key, value in self.hdf5_file.attrs.items():
-                if isinstance(value, bytes):
-                    value = value.decode("utf-8")
-                info_text += f"{key}: {value}\n"
-
-        # Informações dos datasets
-        info_text += "\nDatasets disponíveis:\n"
-
-        def visit_func(name, obj):
-            if isinstance(obj, h5py.Dataset):
-                info_text = f"- {name}: {obj.shape} ({obj.dtype})\n"
-                return info_text
-
-        dataset_info = ""
-        for key in self.hdf5_file.keys():
-            if isinstance(self.hdf5_file[key], h5py.Dataset):
-                dataset = self.hdf5_file[key]
-                dataset_info += f"- {key}: {dataset.shape} ({dataset.dtype})\n"
-
-        info_text += dataset_info
-
-        self.info_text.delete(1.0, tk.END)
-        self.info_text.insert(tk.END, info_text)
-
-    def _load_spectrum_data(self):
-        """Carregar dados espectrais do arquivo."""
-        if not self.hdf5_file:
-            return
-
-        try:
-            # Tentar diferentes nomes de datasets
-            spectrum_names = ["spectrum", "power_spectrum", "data"]
-            freq_names = ["frequencies", "frequency", "freq"]
-
-            spectrum_data = None
-            frequencies = None
-
-            # Buscar dados do espectro
-            for name in spectrum_names:
-                if name in self.hdf5_file:
-                    spectrum_data = self.hdf5_file[name][:]
-                    break
-
-            # Buscar frequências
-            for name in freq_names:
-                if name in self.hdf5_file:
-                    frequencies = self.hdf5_file[name][:]
-                    break
-
-            # Se não encontrou frequências, gerar baseado nos metadados
-            if frequencies is None and spectrum_data is not None:
-                center_freq = self.hdf5_file.attrs.get("center_frequency", 1.42e9)
-                sample_rate = self.hdf5_file.attrs.get("sample_rate", 20e6)
-
-                n_points = (
-                    spectrum_data.shape[-1]
-                    if spectrum_data.ndim > 1
-                    else len(spectrum_data)
-                )
-                frequencies = (
-                    np.linspace(
-                        center_freq - sample_rate / 2,
-                        center_freq + sample_rate / 2,
-                        n_points,
-                    )
-                    / 1e6
-                )  # Converter para MHz
-
-            if spectrum_data is not None and frequencies is not None:
-                self.spectrum_data = spectrum_data
-                self.frequencies = frequencies
-
-                # Se há múltiplos espectros, usar o mais recente
-                if spectrum_data.ndim > 1:
-                    current_spectrum = spectrum_data[-1]
-                else:
-                    current_spectrum = spectrum_data
-
-                self._update_spectrum_plot(current_spectrum)
-                self._update_stats(current_spectrum)
-
-                # Adicionar ao histórico se é série temporal
-                if spectrum_data.ndim > 1:
-                    for i, spec in enumerate(spectrum_data):
-                        self.spectrum_history.append(spec)
-                        self.timestamps.append(f"T+{i}")
-
-                        # Limitar histórico
-                        if len(self.spectrum_history) > self.max_history:
-                            self.spectrum_history.pop(0)
-                            self.timestamps.pop(0)
-
-                    self._update_waterfall_plot()
-
-            else:
-                messagebox.showwarning(
-                    "Aviso",
-                    "Não foi possível encontrar dados espectrais válidos no arquivo",
-                )
-
-        except Exception as e:
-            messagebox.showerror(
-                "Erro", f"Erro ao carregar dados espectrais:\n{str(e)}"
-            )
-
-    def _update_spectrum_plot(self, spectrum: np.ndarray):
-        """Atualizar gráfico do espectro atual."""
-        if self.frequencies is None:
-            return
-
-        self.ax_spectrum.clear()
-
-        # Converter para dB se necessário
-        if np.any(spectrum > 0):
-            spectrum_db = 10 * np.log10(np.maximum(spectrum, 1e-10))
+                ds = xr.open_dataset(self.file_path, engine="h5netcdf")
+                freq_array = ds.frequency.values
+                nchan = len(freq_array)
+            except Exception:
+                # Fallback to h5py
+                try:
+                    with h5py.File(self.file_path, "r") as f:
+                        freq_array = f["frequency"][:]
+                        nchan = len(freq_array)
+                except Exception:
+                    # Create default frequency array
+                    nchan = 4096
+                    freq_array = np.linspace(1400e6, 1500e6, nchan)
         else:
-            spectrum_db = spectrum
+            # Create default frequency array
+            nchan = 4096
+            freq_array = np.linspace(1400e6, 1500e6, nchan)
 
-        self.ax_spectrum.plot(self.frequencies, spectrum_db, "b-", linewidth=1)
-        self.ax_spectrum.set_xlabel("Frequência (MHz)")
-        self.ax_spectrum.set_ylabel("Potência (dB)")
-        self.ax_spectrum.set_title("Espectro de Potência - Linha H I")
-        self.ax_spectrum.grid(True, alpha=0.3)
+        # Initialize buffer
+        waterfall_buffer = np.zeros((BUFFER_LINES, nchan))
 
-        # Marcar frequência da linha H I (1420.4 MHz)
-        hi_freq = 1420.4
-        if self.frequencies[0] <= hi_freq <= self.frequencies[-1]:
-            self.ax_spectrum.axvline(
-                hi_freq, color="red", linestyle="--", alpha=0.7, label="Linha H I"
+    def create_widgets(self) -> None:
+        """Create control widgets."""
+        self.baseline_toggle = pn.widgets.Checkbox(
+            name="Baseline Subtract", value=False
+        )
+
+        self.smooth_slider = pn.widgets.IntSlider(
+            name="Smoothing", start=0, end=5, value=0
+        )
+
+        self.dyn_slider = pn.widgets.RangeSlider(
+            name="Dynamic Range", start=0, end=65535, value=(100, 2000), step=10
+        )
+
+        self.autoscale_btn = pn.widgets.Button(name="Auto Scale", button_type="primary")
+        self.autoscale_btn.on_click(self.autoscale)
+
+        self.telemetry_pane = pn.pane.Markdown("### Telemetry\nNo data", width=300)
+
+    def setup_streams(self) -> None:
+        """Setup HoloViews streams."""
+        self.pointer = hv.streams.PointerXY(x=0, y=0)
+
+    def autoscale(self, event=None) -> None:
+        """Auto-scale dynamic range."""
+        if waterfall_buffer is not None:
+            low = np.percentile(waterfall_buffer, 5)
+            high = np.percentile(waterfall_buffer, 95)
+            self.dyn_slider.value = (int(low), int(high))
+
+    def update_telemetry(self) -> None:
+        """Update telemetry display."""
+        if not ASTROPY_AVAILABLE:
+            self.telemetry_pane.object = """
+### Telemetry
+**Astropy not available**
+
+Frequency: **{:.2f} MHz**  
+Channel: **{}**
+""".format(
+                self.pointer.x,
+                np.argmin(np.abs(freq_array / 1e6 - self.pointer.x))
+                if freq_array is not None
+                else 0,
             )
-            self.ax_spectrum.legend()
-
-        self.canvas_spectrum.draw()
-
-    def _update_waterfall_plot(self):
-        """Atualizar gráfico cascata temporal."""
-        if not self.spectrum_history or self.frequencies is None:
             return
 
-        self.ax_waterfall.clear()
+        alt, az, l, b = current_coordinates()
 
-        # Criar matriz para o plot 2D
-        waterfall_data = np.array(self.spectrum_history)
-
-        # Converter para dB
-        waterfall_db = 10 * np.log10(np.maximum(waterfall_data, 1e-10))
-
-        # Plot da cascata
-        extent = [
-            self.frequencies[0],
-            self.frequencies[-1],
-            0,
-            len(self.spectrum_history),
-        ]
-        im = self.ax_waterfall.imshow(
-            waterfall_db, aspect="auto", origin="lower", extent=extent, cmap="viridis"
+        freq_idx = (
+            np.argmin(np.abs(freq_array / 1e6 - self.pointer.x))
+            if freq_array is not None
+            else 0
         )
 
-        self.ax_waterfall.set_xlabel("Frequência (MHz)")
-        self.ax_waterfall.set_ylabel("Tempo (amostras)")
-        self.ax_waterfall.set_title("Cascata Temporal dos Espectros")
+        self.telemetry_pane.object = f"""
+### Pointing
 
-        # Colorbar
-        if hasattr(self, "waterfall_colorbar"):
-            self.waterfall_colorbar.remove()
-        self.waterfall_colorbar = self.fig_waterfall.colorbar(
-            im, ax=self.ax_waterfall, label="Potência (dB)"
+**Alt:** {alt:.2f}°  
+**Az:** {az:.2f}°
+
+### Galactic
+
+**l:** {l:.2f}°  
+**b:** {b:.2f}°
+
+### Selection
+
+**Frequency:** {self.pointer.x:.2f} MHz  
+**Channel:** {freq_idx}
+"""
+
+    def update_plots(self) -> None:
+        """Update all plots."""
+        # Read new data
+        new_data = read_new_data(self.file_path)
+        if new_data is not None:
+            update_buffer(new_data)
+
+        # Update plots
+        self.waterfall_pane.object = create_waterfall_plot(self.dyn_slider.value)
+        self.lightcurve_pane.object = create_lightcurve(self.pointer.x)
+        self.spectrum_pane.object = create_spectrum(
+            self.pointer.y, self.baseline_toggle.value, self.smooth_slider.value
+        )
+        self.average_pane.object = create_average_spectrum()
+        self.galactic_pane.object = create_galactic_map()
+
+        # Update telemetry
+        self.update_telemetry()
+
+    def create_layout(self) -> None:
+        """Create the main layout."""
+        # Create plot panes
+        self.waterfall_pane = pn.pane.HoloViews(
+            create_waterfall_plot(self.dyn_slider.value), linked_axes=False
         )
 
-        self.canvas_waterfall.draw()
-
-    def _update_stats(self, spectrum: np.ndarray):
-        """Atualizar estatísticas."""
-        if self.frequencies is None:
-            return
-
-        try:
-            # Estatísticas básicas
-            center_freq = np.mean(self.frequencies)
-            bandwidth = self.frequencies[-1] - self.frequencies[0]
-            resolution = bandwidth / len(self.frequencies)
-
-            # Estatísticas da potência
-            spectrum_linear = np.maximum(spectrum, 1e-10)
-            mean_power = np.mean(10 * np.log10(spectrum_linear))
-            rms_power = 10 * np.log10(np.sqrt(np.mean(spectrum_linear**2)))
-            max_power = np.max(10 * np.log10(spectrum_linear))
-
-            # SNR estimado (sinal vs ruído nas bordas)
-            noise_regions = np.concatenate(
-                [spectrum[: len(spectrum) // 10], spectrum[-len(spectrum) // 10 :]]
-            )
-            noise_floor = np.mean(10 * np.log10(np.maximum(noise_regions, 1e-10)))
-            snr = max_power - noise_floor
-
-            # Atualizar labels
-            self.stats_labels["center_freq"].config(text=f"{center_freq:.1f} MHz")
-            self.stats_labels["bandwidth"].config(text=f"{bandwidth:.1f} MHz")
-            self.stats_labels["resolution"].config(text=f"{resolution:.3f} MHz")
-            self.stats_labels["mean_power"].config(text=f"{mean_power:.1f} dB")
-            self.stats_labels["rms_power"].config(text=f"{rms_power:.1f} dB")
-            self.stats_labels["max_power"].config(text=f"{max_power:.1f} dB")
-            self.stats_labels["snr"].config(text=f"{snr:.1f} dB")
-
-            # Atualizar gráfico de evolução temporal
-            if len(self.spectrum_history) > 1:
-                mean_powers = []
-                for spec in self.spectrum_history:
-                    spec_linear = np.maximum(spec, 1e-10)
-                    mean_powers.append(np.mean(10 * np.log10(spec_linear)))
-
-                self.ax_stats.clear()
-                self.ax_stats.plot(
-                    range(len(mean_powers)), mean_powers, "g-", linewidth=1
-                )
-                self.ax_stats.set_xlabel("Amostra Temporal")
-                self.ax_stats.set_ylabel("Potência Média (dB)")
-                self.ax_stats.set_title("Evolução da Potência Média")
-                self.ax_stats.grid(True, alpha=0.3)
-                self.canvas_stats.draw()
-
-        except Exception as e:
-            self.status_var.set(f"Erro nas estatísticas: {str(e)}")
-
-    def _start_monitoring(self):
-        """Iniciar monitoramento em tempo real."""
-        if not self.current_file:
-            messagebox.showwarning("Aviso", "Abra um arquivo HDF5 primeiro")
-            return
-
-        if self.is_monitoring:
-            return
-
-        self.is_monitoring = True
-        self.monitoring_thread = threading.Thread(target=self._monitor_file)
-        self.monitoring_thread.daemon = True
-        self.monitoring_thread.start()
-        self.status_var.set("Monitoramento ativo")
-
-    def _stop_monitoring(self):
-        """Parar monitoramento."""
-        self.is_monitoring = False
-        self.status_var.set("Monitoramento parado")
-
-    def _monitor_file(self):
-        """Thread de monitoramento do arquivo."""
-        last_size = 0
-
-        while self.is_monitoring:
-            try:
-                if self.current_file and os.path.exists(self.current_file):
-                    current_size = os.path.getsize(self.current_file)
-
-                    # Se arquivo cresceu, recarregar dados
-                    if current_size > last_size:
-                        # Reabrir arquivo para pegar novos dados
-                        if self.hdf5_file:
-                            self.hdf5_file.close()
-
-                        self.hdf5_file = h5py.File(self.current_file, "r")
-                        self._load_spectrum_data()
-                        last_size = current_size
-
-                time.sleep(1)  # Verificar a cada segundo
-
-            except Exception as e:
-                self.status_var.set(f"Erro no monitoramento: {str(e)}")
-                break
-
-    def _save_plot(self):
-        """Salvar gráfico atual."""
-        if not self.spectrum_data is not None:
-            messagebox.showwarning("Aviso", "Nenhum dados para salvar")
-            return
-
-        filename = filedialog.asksaveasfilename(
-            title="Salvar gráfico",
-            defaultextension=".png",
-            filetypes=[
-                ("PNG files", "*.png"),
-                ("PDF files", "*.pdf"),
-                ("All files", "*.*"),
-            ],
+        self.lightcurve_pane = pn.pane.HoloViews(
+            create_lightcurve(0), linked_axes=False
         )
 
-        if filename:
-            try:
-                # Salvar a aba ativa
-                current_tab = self.notebook.select()
-                tab_text = self.notebook.tab(current_tab, "text")
+        self.spectrum_pane = pn.pane.HoloViews(
+            create_spectrum(0, False, 0), linked_axes=False
+        )
 
-                if "Espectro" in tab_text:
-                    self.fig_spectrum.savefig(filename, dpi=300, bbox_inches="tight")
-                elif "Cascata" in tab_text:
-                    self.fig_waterfall.savefig(filename, dpi=300, bbox_inches="tight")
-                elif "Estatísticas" in tab_text:
-                    self.fig_stats.savefig(filename, dpi=300, bbox_inches="tight")
+        self.average_pane = pn.pane.HoloViews(
+            create_average_spectrum(), linked_axes=False
+        )
 
-                messagebox.showinfo("Sucesso", f"Gráfico salvo em: {filename}")
+        self.galactic_pane = pn.pane.HoloViews(create_galactic_map(), linked_axes=False)
 
-            except Exception as e:
-                messagebox.showerror("Erro", f"Erro ao salvar gráfico:\n{str(e)}")
+        # Link pointer stream to waterfall
+        self.pointer.source = self.waterfall_pane.object
 
-    def _on_closing(self):
-        """Procedimento de fechamento da aplicação."""
-        self.is_monitoring = False
+        # Controls panel
+        controls = pn.Row(
+            self.baseline_toggle,
+            self.smooth_slider,
+            self.dyn_slider,
+            self.autoscale_btn,
+        )
 
-        if self.hdf5_file:
-            self.hdf5_file.close()
+        # Main layout
+        self.layout = pn.Column(
+            "# Minihorn Scientific Viewer",
+            controls,
+            pn.Row(self.waterfall_pane, self.telemetry_pane),
+            pn.Row(self.lightcurve_pane, self.spectrum_pane),
+            self.average_pane,
+            self.galactic_pane,
+        )
 
-        self.root.destroy()
+        # Setup periodic callback
+        pn.state.add_periodic_callback(self.update_plots, 200)
 
 
-def main():
-    """Função principal do visualizador."""
-    root = tk.Tk()
-    app = SpectralViewer(root)
-    root.mainloop()
+def create_app(file_path: str = DEFAULT_FILE) -> pn.Column:
+    """Create the Panel application."""
+    viewer = MinihornScientificViewer(file_path)
+    return viewer.layout
+
+
+def main() -> None:
+    """Main entry point for the viewer."""
+    parser = argparse.ArgumentParser(
+        description="Minihorn Scientific Viewer",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  minihorn-viewer                           # Default spectrometer.h5
+  minihorn-viewer --file data.h5           # Custom file
+  minihorn-viewer --port 5007              # Custom port
+  
+Desenvolvido pela BINGO Collaboration - 2026
+        """,
+    )
+
+    parser.add_argument(
+        "--file", "-f", default=DEFAULT_FILE, help="HDF5 file to visualize"
+    )
+
+    parser.add_argument(
+        "--port", "-p", type=int, default=5006, help="Port for Panel server"
+    )
+
+    parser.add_argument("--show", action="store_true", help="Auto-open browser")
+
+    args = parser.parse_args()
+
+    print(f"""
+🛰️ Minihorn Scientific Viewer
+BINGO Collaboration - 2026
+
+File: {args.file}
+Port: {args.port}
+URL: http://localhost:{args.port}/
+    """)
+
+    # Create and serve the app
+    app = create_app(args.file)
+    app.servable()
+
+    pn.serve(app, port=args.port, show=args.show, title="Minihorn Scientific Viewer")
 
 
 if __name__ == "__main__":

@@ -16,18 +16,19 @@ import logging
 import signal
 import sys
 import time
+from pathlib import Path
 from typing import Any, Dict, Optional
 
 import numpy as np
 import yaml
 
-from .hdf5_writer import HDF5Writer
-from .monitor import SpectrometerMonitor
+from .spectrometer.hdf5_writer import HDF5Writer
+from .spectrometer.monitor import SpectrometerMonitor
 
 # Imports do Minihorn
-from .spectrometer_core import Spectrometer
-from .spectrometer_metadata import ObservationMetadata
-from .writer_thread import WriterThread
+from .spectrometer.spectrometer_core import Spectrometer
+from .spectrometer.spectrometer_metadata import ObservationMetadata
+from .spectrometer.writer_thread import WriterThread
 
 # Configurar logging
 logging.basicConfig(
@@ -67,7 +68,8 @@ def load_config(config_path: str) -> Dict[str, Any]:
         Dicionário com configurações
     """
     try:
-        with open(config_path, "r") as f:
+        config_path = Path(config_path)
+        with config_path.open("r") as f:
             config = yaml.safe_load(f)
         log.info(f"⚙️ Configuração carregada de {config_path}")
         return config

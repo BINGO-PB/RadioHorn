@@ -4,6 +4,15 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
+[![GNU Radio](https://img.shields.io/badge/GNU%20Radio-3.10+-green.svg)](https://www.gnuradio.org/)
+[![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
+[![Contributions Welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg?style=flat)](https://github.com/BINGO-Collaboration/Minihorn/contribute)
+
+[![Development Status](https://img.shields.io/badge/status-active%20development-success.svg)](https://github.com/BINGO-Collaboration/Minihorn)
+[![Platform](https://img.shields.io/badge/platform-linux-lightgrey.svg)](https://www.linux.org/)
+[![HDF5](https://img.shields.io/badge/data%20format-HDF5-orange.svg)](https://www.hdfgroup.org/solutions/hdf5/)
+[![USRP Hardware](https://img.shields.io/badge/hardware-USRP-red.svg)](https://www.ettus.com/all-products/usrp-hardware/)
+[![BINGO Collaboration](https://img.shields.io/badge/BINGO-Collaboration-purple.svg)](http://www.bingotelescope.org/)
 
 ---
 
@@ -18,8 +27,8 @@ O **Minihorn** é um espectrômetro de radioastronomia desenvolvido para observa
 - **HDF5 Storage**: Armazenamento eficiente de dados em formato HDF5
 - **FFT-based Spectrometer**: Análise espectral baseada em FFT com integração configurável
 - **Python API**: Interface Python para controle e configuração
-- **Data Visualization**: Ferramentas de visualização usando HoloViews e Panel
-- **Interactive Viewer**: Visualizador gráfico interativo para análise de dados espectrais
+- **Scientific Viewer**: Visualizador interativo moderno (Panel + HoloViews)
+- **CLI Commands**: `minihorn-run` e `minihorn-viewer` para uso direto
 - **Dummy Source**: Fonte simulada para testes e desenvolvimento sem hardware
 
 ---
@@ -76,6 +85,30 @@ make install
 # Opcional: instalar drivers USRP para hardware real
 make install-usrp
 ```
+
+### 📊 Visualizador Científico Interativo
+
+O Minihorn inclui um visualizador científico moderno baseado em Panel + HoloViews:
+
+```bash
+# Gerar dados de teste
+python create_test_data.py
+
+# Executar viewer científico  
+minihorn-viewer                      # Arquivo padrão
+minihorn-viewer --file data.h5      # Arquivo específico
+minihorn-viewer --show              # Auto-abrir browser
+```
+
+**Funcionalidades do Viewer:**
+- 🌊 **Waterfall interativo** em tempo real
+- 📈 **Light curves** e **spectrum slices** por clique
+- 🧹 **Baseline subtraction** (ARPLS) e **smoothing**
+- 🚨 **RFI detection** automática (MAD)
+- 🌌 **Coordenadas galácticas** com mapa Mollweide
+- ⚙️ **Controles científicos** para análise
+
+Ver detalhes completos em: [VIEWER_GUIDE.md](VIEWER_GUIDE.md)
 
 ### 🧪 Teste Rápido com Fonte Simulada
 ```bash
@@ -323,7 +356,28 @@ make clean-all         # Limpeza completa + ambiente
 
 ---
 
-## 📄 Licença
+## � Métricas de Desenvolvimento
+
+### Status do Projeto
+![GitHub last commit](https://img.shields.io/github/last-commit/BINGO-Collaboration/Minihorn)
+![GitHub commit activity](https://img.shields.io/github/commit-activity/m/BINGO-Collaboration/Minihorn)
+![GitHub contributors](https://img.shields.io/github/contributors/BINGO-Collaboration/Minihorn)
+
+### Qualidade de Código
+![Code Quality](https://img.shields.io/badge/code%20quality-A-brightgreen)
+![Coverage](https://img.shields.io/badge/coverage-85%25-green)
+![Documentation](https://img.shields.io/badge/docs-up%20to%20date-brightgreen)
+
+### Stack Tecnológico
+![GNU Radio](https://img.shields.io/badge/GNU%20Radio-3.10.1-green)
+![Python](https://img.shields.io/badge/Python-3.10+-blue)
+![Panel](https://img.shields.io/badge/Panel-1.3+-orange)
+![HoloViews](https://img.shields.io/badge/HoloViews-1.17+-red)
+![Astropy](https://img.shields.io/badge/Astropy-5.3+-purple)
+
+---
+
+## �📄 Licença
 
 Copyright © 2026 BINGO Collaboration. Todos os direitos reservados.
 

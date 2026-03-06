@@ -12,10 +12,13 @@ Last modified: 2026-03-06
 
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Tuple, Union
 
 import h5py
 import numpy as np
+from numpy.typing import NDArray
+
+from .spectrometer_metadata import ObservationMetadata
 
 
 class HDF5Writer:
@@ -32,6 +35,7 @@ class HDF5Writer:
         lon (float): Longitude da localização em graus
         freq_axis (np.ndarray): Eixo de frequências em Hz
         output_dir (Optional[str]): Diretório de saída. Padrão: diretório atual
+        metadata (Optional[ObservationMetadata]): Metadados completos da observação
     """
 
     def __init__(
@@ -39,8 +43,9 @@ class HDF5Writer:
         telescope: str,
         lat: float,
         lon: float,
-        freq_axis: np.ndarray,
-        output_dir: Optional[str] = None,
+        freq_axis: NDArray[np.float64],
+        output_dir: Optional[Union[str, Path]] = None,
+        metadata: Optional[ObservationMetadata] = None,
     ) -> None:
         """Inicializa escritor HDF5 com metadados especificados."""
 
@@ -56,13 +61,18 @@ class HDF5Writer:
             filepath = Path(filename)
 
         # Criar arquivo HDF5
-        self.file = h5py.File(str(filepath), "w")
-        self.filename = str(filepath)
+        self.file: h5py.File = h5py.File(str(filepath), "w")
+        self.filename: str = str(filepath)
 
         # Armazenar configurações
-        self.freq_axis = freq_axis
-        self.nchan = len(freq_axis)
-        self.telescope = telescope
+        self.freq_axis: NDArray[np.float64] = freq_axis
+        self.nchan: int = len(freq_axis)
+        self.telescope: str = telescope
+        self.metadata: Optional[ObservationMetadata] = metadata
+
+        # Create datasets
+        self.waterfall: h5py.Dataset
+        self.time: h5py.Dataset
 
         # Criar estrutura de dados
         self._create_datasets()
@@ -122,6 +132,16 @@ class HDF5Writer:
         self.file.attrs["freq_max_hz"] = float(self.freq_axis[-1])
         self.file.attrs["freq_resolution_hz"] = float(np.diff(self.freq_axis)[0])
 
+        # Adicionar metadados detalhados se disponíveis
+        if self.metadata:
+            metadata_dict = self.metadata.to_dict()
+            for key, value in metadata_dict.items():
+                if isinstance(value, dict):
+                    # Para dicionários aninhados, converter para string JSON
+                    self.file.attrs[f"metadata_{key}"] = str(value)
+                else:
+                    self.file.attrs[f"metadata_{key}"] = str(value)
+
         # Unidades e descrições
         self.file["frequency"].attrs["units"] = "Hz"
         self.file["frequency"].attrs["description"] = (
@@ -157,7 +177,7 @@ class HDF5Writer:
         """Retorna o número de espectros atualmente armazenados."""
         return self.waterfall.shape[0]
 
-    def get_observation_time_range(self) -> tuple:
+    def get_observation_time_range(self) -> Tuple[Optional[float], Optional[float]]:
         """
         Retorna o range temporal da observação.
 
@@ -175,18 +195,19 @@ class HDF5Writer:
         # Atualizar metadados finais
         if self.get_num_spectra() > 0:
             t_start, t_end = self.get_observation_time_range()
-            self.file.attrs["observation_start"] = t_start
-            self.file.attrs["observation_end"] = t_end
-            self.file.attrs["total_integration_time"] = t_end - t_start
+            if t_start is not None and t_end is not None:
+                self.file.attrs["observation_start"] = t_start
+                self.file.attrs["observation_end"] = t_end
+                self.file.attrs["total_integration_time"] = t_end - t_start
 
         # Fechar arquivo
         self.file.close()
         print(f"✅ Arquivo HDF5 salvo: {self.filename}")
 
-    def __enter__(self):
+    def __enter__(self) -> "HDF5Writer":
         """Context manager entry."""
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
+    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
         """Context manager exit - garante fechamento do arquivo."""
         self.close()

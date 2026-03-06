@@ -35,9 +35,8 @@ dependencies = [
     "numpy>=1.21.0",
     "h5py>=3.6.0", 
     "xarray>=0.20.0",
-    "gnuradio>=3.10.0",
-    "uhd>=4.1.0",
-    "pyrtlsdr>=0.2.9",
+    "scipy>=1.8.0",
+    "astropy>=5.0.0",
     "holoviews>=1.14.0",
     "panel>=0.14.0",
     "matplotlib>=3.5.0",
@@ -74,7 +73,7 @@ Repository = "https://github.com/bingo-collaboration/minihorn.git"
 "Bug Tracker" = "https://github.com/bingo-collaboration/minihorn/issues"
 
 [project.scripts]
-minihorn-run = "minihorn.spectrometer.run:main"
+minihorn-run = "minihorn.run:main"
 minihorn-viewer = "minihorn.viewer.viewer:main"
 
 [tool.setuptools.packages.find]
@@ -163,3 +162,12 @@ exclude_lines = [
     "class .*\\bProtocol\\):",
     "@(abc\\.)?abstractmethod",
 ]
+
+# isort import sorting
+[tool.isort]
+profile = "black"
+multi_line_output = 3
+line_length = 88
+known_first_party = ["minihorn"]
+known_third_party = ["numpy", "h5py", "matplotlib", "tkinter", "gnuradio"]
+sections = ["FUTURE", "STDLIB", "THIRDPARTY", "FIRSTPARTY", "LOCALFOLDER"]

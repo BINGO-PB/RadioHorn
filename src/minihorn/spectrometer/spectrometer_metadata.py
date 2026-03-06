@@ -11,12 +11,23 @@ Last modified: 2026-03-06
 """
 
 import getpass
+import hashlib
+import json
 import platform
 import socket
+import sys
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Dict, Optional
 
 import numpy as np
+
+try:
+    import gnuradio
+
+    GNURADIO_AVAILABLE = True
+except ImportError:
+    GNURADIO_AVAILABLE = False
 
 
 class ObservationMetadata:
@@ -69,13 +80,22 @@ class ObservationMetadata:
     def _collect_system_info(self) -> Dict[str, str]:
         """Coleta informações do sistema automaticamente."""
         try:
-            return {
+            system_info = {
                 "hostname": socket.gethostname(),
                 "platform": platform.platform(),
-                "python_version": platform.python_version(),
+                "os": platform.platform(),
+                "python_version": sys.version,
                 "user": getpass.getuser(),
                 "cpu_count": str(platform.machine()),
             }
+
+            # GNU Radio version
+            if GNURADIO_AVAILABLE:
+                system_info["gnuradio_version"] = gnuradio.__version__
+            else:
+                system_info["gnuradio_version"] = "not available"
+
+            return system_info
         except Exception:
             return {"error": "Could not collect system info"}
 
@@ -141,6 +161,52 @@ class ObservationMetadata:
             self.target_info["ra_deg"] = target_ra
         if target_dec is not None:
             self.target_info["dec_deg"] = target_dec
+
+    def set_flowgraph_info(self, flowgraph_path: str) -> None:
+        """
+        Adiciona informações do flowgraph GNU Radio.
+
+        Args:
+            flowgraph_path: Caminho para o arquivo .grc do flowgraph
+        """
+        try:
+            flowgraph_path = Path(flowgraph_path)
+            if flowgraph_path.exists():
+                with flowgraph_path.open("r") as f:
+                    flow = f.read()
+
+                self.instrument_config["grc_flowgraph"] = flow
+                self.instrument_config["grc_checksum"] = hashlib.sha256(
+                    flow.encode()
+                ).hexdigest()
+            else:
+                self.instrument_config["grc_flowgraph"] = "file not found"
+                self.instrument_config["grc_checksum"] = ""
+        except Exception as e:
+            self.instrument_config["grc_flowgraph"] = f"error reading: {e}"
+            self.instrument_config["grc_checksum"] = ""
+
+    def set_receiver_config(self, receiver_json_path: Optional[str] = None) -> None:
+        """
+        Adiciona configuração do receptor.
+
+        Args:
+            receiver_json_path: Caminho para o arquivo JSON de configuração (opcional)
+        """
+        try:
+            if receiver_json_path is not None:
+                config_path = Path(receiver_json_path)
+                if config_path.exists():
+                    with config_path.open("r") as f:
+                        self.instrument_config["receiver_config"] = json.dumps(
+                            json.load(f)
+                        )
+                else:
+                    self.instrument_config["receiver_config"] = "{}"
+            else:
+                self.instrument_config["receiver_config"] = "{}"
+        except Exception:
+            self.instrument_config["receiver_config"] = "{}"
 
     def start_observation(self) -> None:
         """Marca início da observação."""

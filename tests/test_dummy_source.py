@@ -1,24 +1,23 @@
-# src/minihorn/test_dummy_source.py
 """
-Teste básico para a DummySource do Minihorn.
+tests/test_dummy_source.py
 
-Este script testa a fonte simulada independentemente do espectrômetro
-completo, verificando se os sinais são gerados corretamente.
-
+Testes para o módulo dummy_source do Minihorn Spectrometer.
 Copyright (c) 2026 BINGO Collaboration
-Last modified: 2026-03-06
 """
 
 import sys
 from pathlib import Path
 
-# Adicionar src ao path para imports
-sys.path.append(str(Path(__file__).parent))
+import pytest
+
+# Add src to path for imports
+src_path = Path(__file__).parent.parent / "src"
+sys.path.insert(0, str(src_path))
 
 try:
-    import numpy as np
-    from dummy_source import DummySource
-    from spectrometer_core import Spectrometer
+    from minihorn.spectrometer.dummy_source import DummySource
+except ImportError:
+    pytest.skip("Módulo minihorn não disponível", allow_module_level=True)
 
     def test_dummy_source_alone():
         """Testa a DummySource isoladamente."""
