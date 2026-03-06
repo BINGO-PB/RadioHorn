@@ -4,9 +4,10 @@ h5py>=3.6.0
 xarray>=0.20.0
 
 # GNU Radio and SDR
-gnuradio>=3.10.0
-uhd>=4.1.0
-pyrtlsdr>=0.2.9
+# only via conda
+# gnuradio>=3.10.0
+#uhd>=4.1.0
+#pyrtlsdr>=0.2.9
 
 # Visualization and UI  
 holoviews>=1.14.0
@@ -19,6 +20,11 @@ pytest>=6.2.0
 pytest-cov>=4.0.0
 black>=22.0.0
 flake8>=4.0.0
+
+# Documentation
+sphinx>=4.0.0
+sphinx-rtd-theme>=1.0.0
+myst-parser>=0.18.0
 
 # Utilities
 pyyaml>=6.0

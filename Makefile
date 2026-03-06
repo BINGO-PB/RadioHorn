@@ -118,8 +118,25 @@ notebooks: check-conda-env ## Iniciar Jupyter notebooks
 
 docs: check-conda-env ## Gerar documentação
 	@echo "$(GREEN)📚 Gerando documentação...$(NC)"
-	conda install -n $(CONDA_ENV) -c conda-forge sphinx sphinx_rtd_theme -y
-	@# Implementar geração de docs aqui
+	conda install -n $(CONDA_ENV) -c conda-forge sphinx sphinx_rtd_theme myst-parser -y
+	conda run -n $(CONDA_ENV) sphinx-build -b html docs/source docs/build/html
+	@echo "$(GREEN)✅ Documentação gerada em docs/build/html/$(NC)"
+
+docs-serve: check-conda-env ## Servir documentação localmente
+	@echo "$(GREEN)🌐 Servindo documentação em http://localhost:8000$(NC)"
+	conda run -n $(CONDA_ENV) python -m http.server 8000 -d docs/build/html
+
+docs-clean: ## Limpar documentação gerada
+	@echo "$(GREEN)🧹 Limpando documentação...$(NC)"
+	rm -rf docs/build/
+	@echo "$(GREEN)✅ Documentação limpa!$(NC)"
+
+docs-rebuild: docs-clean docs ## Reconstruir documentação do zero
+
+migrate-to-md: ## Remover arquivos RST antigos (migração para Markdown)
+	@echo "$(GREEN)🔄 Removendo arquivos RST antigos...$(NC)"
+	find docs/source -name "*.rst" -delete 2>/dev/null || true
+	@echo "$(GREEN)✅ Migração para Markdown concluída!$(NC)"
 
 # Cleanup
 clean: ## Limpar arquivos temporários
