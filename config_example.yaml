@@ -1,0 +1,48 @@
+# Minihorn Spectrometer - Arquivo de Configuração Exemplo
+# BINGO Collaboration - 2026
+
+# Parâmetros do espectrômetro
+spectrometer:
+  sample_rate: 20e6           # Taxa de amostragem em Hz (20 MHz)
+  center_freq: 1.42e9         # Frequência central em Hz (linha H I)
+  gain: 30                    # Ganho RF em dB (apenas para USRP real)
+  fft_size: 4096              # Tamanho da FFT (resolução espectral)
+  integration: 200            # Número de espectros para integração
+  device_args: "addr=192.168.10.14"  # Argumentos para dispositivo USRP (IP padrão)
+  use_dummy_source: false     # true = fonte simulada, false = USRP real
+  dummy_source_seed: 42       # Semente para reprodutibilidade (apenas dummy)
+
+# Metadados da observação
+observation:
+  telescope_name: "Minihorn"              # Nome do telescópio/estação
+  observer_name: "BINGO Collaboration"    # Nome do observador
+  project_name: "Galactic H I Survey"     # Nome do projeto científico
+  latitude: -7.2345                       # Latitude em graus decimais
+  longitude: -35.8765                     # Longitude em graus decimais  
+  elevation: 600                          # Elevação em metros
+  target_name: "Galactic Center"          # Nome do alvo observado
+  target_description: "21cm line survey of galactic hydrogen distribution"
+
+# Configurações de saída de dados
+output:
+  data_dir: "./data"                      # Diretório para arquivos de dados
+  max_file_size_mb: 1000                  # Tamanho máximo por arquivo (MB)
+  enable_compression: true                 # Habilitar compressão LZF
+
+# Monitoramento e alertas
+monitoring:
+  report_interval: 15.0                   # Intervalo entre relatórios (segundos)
+  max_queue_size: 150                     # Alerta se queue > este valor
+  enable_alerts: true                     # Habilitar sistema de alertas
+  min_rate_alert: 0.5                     # Alerta se taxa < esp/s
+
+# Configurações de tempo de execução
+runtime:
+  max_duration_s: null                    # Duração máxima (null = infinito)
+  auto_stop_on_error: true                # Parar automaticamente em erros
+  
+# Configurações avançadas (opcional)
+advanced:
+  queue_max_size: 200                     # Tamanho máximo da queue interna
+  writer_thread_timeout: 10.0             # Timeout para parada do writer
+  enable_performance_logging: true        # Log detalhado de performance
