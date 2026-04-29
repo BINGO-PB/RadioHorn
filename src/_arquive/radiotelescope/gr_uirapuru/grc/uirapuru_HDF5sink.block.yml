@@ -1,0 +1,62 @@
+id: uirapuru_H5df5sink
+label: H5df5sink
+category: '[uirapuru]'
+
+templates:
+  imports: from gnuradio import uirapuru
+  make: uirapuru.HDF5sink(${intype}, ${n_inputs}, ${sample_rate}, ${vec_length}, ${freq}, ${modes}, ${config}, ${band}) 
+
+parameters:
+- id: intype
+  label: intype
+  dtype: string
+  default: "float"
+- id: n_inputs
+  label: n_inputs
+  dtype: int
+  default: '1'
+- id: sample_rate
+  label: sample_rate
+  dtype: float
+- id: vec_length
+  label: vec_length
+  dtype: int
+- id: freq
+  label: freq
+  dtype: float
+  default: '1e9'
+- id: modes
+  label: modes
+  dtype: int_vector
+  default: [59, 59]
+- id: config
+  label: config
+  dtype: string
+  default: './config.json'
+- id: band
+  label: band
+  dtype: int
+  default: 1
+
+
+inputs:
+- label: in
+  domain: stream
+  dtype: float
+  multiplicity: ${n_inputs}
+  vlen: ${vec_length}
+- label: n_int
+  domain: stream
+  dtype: int
+  multiplicity: 1
+  vlen: 1
+- label: t_int 
+  domain: stream
+  dtype: float
+  multiplicity: 1
+  vlen: 1
+
+
+
+
+file_format: 1

@@ -1,0 +1,16 @@
+[Unit]
+Description=Serial to TCP Server
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+ExecStart=/home/uirapuru/miniforge3/bin/python /home/uirapuru/RadioSystem/radiotelescope/services/serial_server.py
+WorkingDirectory=/home/uirapuru/RadioSystem/radiotelescope/services/
+Environment="PATH=/home/uirapuru/miniforge3/bin"
+Restart=always
+RestartSec=10
+User=uirapuru
+
+[Install]
+WantedBy=multi-user.target

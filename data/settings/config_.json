@@ -1,0 +1,263 @@
+{
+    "SSH_key": "~/.ssh/id_rsa",
+    "user":"uirapuru",
+    "password":"u1r4puru",
+    "Logger": {
+        "Enabled": true,
+        "Name": "uirapuru",
+        "Level": "DEBUG",
+        "Handlers": [
+            "ROTATE",
+            "STREAM"
+        ],
+        "Path": "/data/logs",
+        "Host": "HVEN",
+        "Port": 9020
+    },
+    "Watchers": [
+        {
+            "Host": "localhost",
+            "Path": "./data/raw",
+            "Mask": [
+                "*.fits",
+                "*.h5"
+            ]
+        },
+        {
+            "Host": "raspberry",
+            "Path": ".data/raw/callisto",
+            "Mask": [
+                "*.fits"
+            ]
+        }
+    ],
+    "DB_credentials": "./data/settings/.env",
+    "ScienceGoals": null,
+    "DefaultPaths": {},
+    "HostsConf": [
+        {
+            "Host": "HVEN",
+            "User": "radiotelescope",
+            "Protocols": [
+                {
+                    "family": "AF_INET",
+                    "type": "SOCK_STREAM",
+                    "interface_type": "LAN",
+                    "protocol": "TCP",
+                    "addr": [
+                        "192.168.10.1",
+                        "8765"
+                    ],
+                    "description": null,
+                    "name": null,
+                    "opts": null
+                },
+                {
+                    "family": "AF_INET",
+                    "type": "SOCK_STREAM",
+                    "interface_type": "NET",
+                    "protocol": "SSH",
+                    "addr": [
+                        "150.165.37.247",
+                        "22"
+                    ],
+                    "description": null,
+                    "name": null,
+                    "opts": null
+                },
+                {
+                    "family": "AF_INET",
+                    "type": "SOCK_STREAM",
+                    "interface_type": "WAN",
+                    "protocol": "SSH",
+                    "addr": [
+                        "192.168.255.25",
+                        "22"
+                    ],
+                    "description": null,
+                    "name": null,
+                    "opts": null
+                }
+            ],
+            "Devices": [
+                {
+                    "Type": "USRP",
+                    "Name": "USRP01",
+                    "Protocols": [
+                        {
+                            "family": "AF_INET",
+                            "type": "SOCK_DGRAM",
+                            "interface_type": "LAN",
+                            "protocol": "UDP",
+                            "addr": [
+                                "192.168.10.2",
+                                "49152"
+                            ],
+                            "description": null,
+                            "name": null,
+                            "opts": null
+                        }
+                    ],
+                    "Description": null,
+                    "Model": null,
+                    "Status": null
+                },
+                {
+                    "Type": "USRP",
+                    "Name": "USRP02",
+                    "Protocols": [
+                        {
+                            "family": "AF_INET",
+                            "type": "SOCK_DGRAM",
+                            "interface_type": "LAN",
+                            "protocol": "UDP",
+                            "addr": [
+                                "192.168.10.14",
+                                "49152"
+                            ],
+                            "description": null,
+                            "name": null,
+                            "opts": null
+                        }
+                    ],
+                    "Description": null,
+                    "Model": null,
+                    "Status": null
+                }
+            ],
+            "DB_credentials": null,
+            "Sotwares": null,
+            "is_reachable": null,
+            "is_online": []
+        },
+        {
+            "Host": "RASP",
+            "User": "uirapuru",
+            "Protocols": [
+                {
+                    "family": "AF_INET",
+                    "type": "SOCK_STREAM",
+                    "interface_type": "LAN",
+                    "protocol": "TCP",
+                    "addr": [
+                        "192.168.10.20",
+                        "8760"
+                    ],
+                    "description": null,
+                    "name": null,
+                    "opts": null
+                },
+                {
+                    "family": "AF_INET",
+                    "type": "SOCK_STREAM",
+                    "interface_type": "LAN",
+                    "protocol": "TCP",
+                    "addr": [
+                        "192.168.10.20",
+                        "6789"
+                    ],
+                    "description": null,
+                    "name": null,
+                    "opts": null
+                },
+                {
+                    "family": "AF_INET",
+                    "type": "SOCK_STREAM",
+                    "interface_type": "LAN",
+                    "protocol": "SSH",
+                    "addr": [
+                        "192.168.10.20",
+                        "22"
+                    ],
+                    "description": null,
+                    "name": null,
+                    "opts": null
+                },
+                {
+                    "family": "AF_INET",
+                    "type": "SOCK_STREAM",
+                    "interface_type": "WAN",
+                    "protocol": "SSH",
+                    "addr": [
+                        "192.168.255.24",
+                        "22"
+                    ],
+                    "description": null,
+                    "name": null,
+                    "opts": null
+                },
+                {
+                    "family": "AF_UNIX",
+                    "type": "SOCK_STREAM",
+                    "interface_type": "PHYSICAL",
+                    "protocol": "SERIAL",
+                    "addr": [
+                        "/dev/ttyACM0"
+                    ],
+                    "description": null,
+                    "name": null,
+                    "opts": null
+                }
+            ],
+            "Devices": [
+                {
+                    "Type": "CALLISTO",
+                    "Name": "Callisto_UFCG",
+                    "Protocols": [
+                        {
+                            "family": "AF_INET",
+                            "type": "SOCK_STREAM",
+                            "interface_type": "LAN",
+                            "protocol": "TCP",
+                            "addr": [
+                                "192.168.10.20",
+                                "8760"
+                            ],
+                            "description": null,
+                            "name": null,
+                            "opts": null
+                        }
+                    ],
+                    "Description": null,
+                    "Model": null,
+                    "Status": null
+                },
+                {
+                    "Type": "CAL_UNIT",
+                    "Name": "Cal_Unit",
+                    "Protocols": [
+                        {
+                            "family": "AF_UNIX",
+                            "type": "SOCK_STREAM",
+                            "interface_type": "PHYSICAL",
+                            "protocol": "SERIAL",
+                            "addr": [
+                                "/dev/ttyACM0"
+                            ],
+                            "description": null,
+                            "name": null,
+                            "opts": null
+                        }
+                    ],
+                    "Description": null,
+                    "Model": null,
+                    "Status": null
+                }
+            ],
+            "DB_credentials": null,
+            "Sotwares": null,
+            "is_reachable": null,
+            "is_online": []
+        }
+    ],
+    "Softwares": {
+        "name": [
+            "astropy",
+            "numpy",
+            "h5py",
+            "hdf5",
+            "gnuradio",
+            "libuhd"
+        ]
+    }
+}

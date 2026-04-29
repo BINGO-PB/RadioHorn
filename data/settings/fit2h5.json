@@ -1,0 +1,22 @@
+{
+    "name": "H5Astro",
+    "type": "group",
+    "n_beams": 1,
+    "n_bands": 20,
+    "n_fft": 2048,
+    "prefix": "../RadioData/data/Callisto/HDF5",
+    "compression": "Bitshuffle",
+    "cname": "lz4",
+    "chunk_Mb": 200,
+    "size_Mb" : 1024,
+    "buffer": 10,
+    "dtype": "float32",
+    "timezone": "America/Recife",
+    "MPI": true,
+    "comm": "8",
+    "sample_rate": 25,
+    "sample_rate_effective": 20,
+    "freq_min": 0.1,
+    "freq_max": 1.0
+}
+

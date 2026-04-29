@@ -1,0 +1,29 @@
+<<<<<<< HEAD
+=======
+<<<<<<< HEAD
+>>>>>>> fc72e7a (Initial Structure)
+Host server
+    HostName SERVER_IP
+    IdentityFile SSK_KEY
+    User SERVER_USER
+    ForwardAgent yes  # Enable forwarding
+
+Host raspberry
+    HostName RASPBERRY_IP
+    User RASPBERRY_USER
+    ProxyCommand ssh -q -W %h:%p server
+<<<<<<< HEAD
+=======
+=======
+Host server
+    HostName SERVER_IP
+    IdentityFile SSK_KEY
+    User SERVER_USER
+    ForwardAgent yes  # Enable forwarding
+
+Host raspberry
+    HostName RASPBERRY_IP
+    User RASPBERRY_USER
+    ProxyCommand ssh -q -W %h:%p server
+>>>>>>> 8f86386 (GNURADIO Flow and HDF5 Handlers working)
+>>>>>>> fc72e7a (Initial Structure)

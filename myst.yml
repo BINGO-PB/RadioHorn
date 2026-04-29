@@ -1,0 +1,105 @@
+# See docs at: https://mystmd.org/guide/frontmatter
+version: 1
+project:
+  id:
+  title:  BINGO-PB Introduction to Radio Astronomy
+  short_title: BINGO-PB
+  description: BINGO-PB
+  keywords:
+    [
+      radioastronomy,
+    ]
+  # affiliations:
+  #   - id: UFCG
+  #     institution: Universidade Federal de Campina Grande
+  # #      departament: Unidade Acadêmica de Física
+  authors:
+    - name: Luciano Barosi
+      email: lbarosi@df.ufcg.edu.br
+      affiliation:
+        - id: UFCG
+  github: https://github.com/BINGO-PB/INTRO
+  license: CC-BY-4.0
+  open_access: true
+  exports:
+    - format: pdf
+    - template: book-theme
+    - output: exports/document.pdf
+  thumbnail: content/00_images/bingo_logo.png
+  bibliography:
+    - refs.bib
+
+  #binder:
+
+  numbering:
+    # headings: true
+    figures: true
+    code: true
+    math: true
+  
+  jupyter: 
+    binder: true
+    
+  requirements:
+    - binder/apt.txt
+    - binder/environment.yml
+    - binder/postBuild/
+    - binder/start
+
+  resources:
+    - src/*
+    - data/*
+
+
+
+  toc:
+    - file: content/01_frontmatter/cover.md
+    - title: Learning Modules
+      children:
+        - file: content/02_main/01_Radioastronomy/index.md
+        - file: notebooks/00_Planning.ipynb
+        - file: notebooks/01_Radioastronomy.ipynb
+        - file: notebooks/02_Spectrometers.ipynb
+        - file: notebooks/03_Science_Targets_Constraints.ipynb
+        - file: notebooks/04_Observations_Simulations.ipynb
+    - title: Radio Astronomy Course Content
+      children:
+        - pattern: content/02_main/01_Radioastronomy/*.md
+        - pattern: content/02_main/01_Radioastronomy/*.html
+
+
+
+site:
+  template: book-theme
+  # domains:
+  #   - lbarosi.curve.space
+  options:
+    folders: true
+    maxdepth: 2
+    style: _static/custom.css
+    #   favicon: favicon.ico
+    logo: content/00_images/bingo_logo.png
+    logo_text: BINGO-PB
+    launch_buttons:
+      notebook_interface: "jupyterlab"  # ou "classic"
+      binderhub_url: "https://mybinder.org"
+      colab_url: ""
+      thebe: true
+  parts:
+    #footer: content/01_frontmatter/footer.md
+  # nav:
+  #   - title: Principal
+  #     url: /content/frontmatter/cover
+  #   - title: Links Uteis
+  #     url: /content/frontmatter/links
+  #   - title: Sobre este Livro
+  #     url: /content/frontmatter/about
+  
+# jupyter:
+#   execute: true
+#   kernel: eletroufcg
+#   timeout: 60
+
+render:
+  code: true
+  output: true

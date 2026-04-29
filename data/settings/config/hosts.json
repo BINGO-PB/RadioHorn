@@ -1,0 +1,50 @@
+<<<<<<< HEAD
+=======
+<<<<<<< HEAD
+>>>>>>> fc72e7a (Initial Structure)
+{
+    "localhost": {
+        "IP":"127.0.0.1",
+        "user": "radiotelescope",
+        "ssh-key": "~/.ssh/id_ed25519_professor"
+    },
+    "server": {
+        "IP":"150.165.37.247",
+        "user": "radiotelescope"
+    },
+    "raspberry": {
+        "IP":"192.168.10.20",
+        "user": "uirapuru"
+    },
+    "usrp_01": {
+        "IP":"192.168.10.2"
+    },
+    "usrp_02": {
+        "IP":"192.168.10.14"
+    }
+<<<<<<< HEAD
+=======
+=======
+{
+    "localhost": {
+        "IP":"127.0.0.1",
+        "user": "USER",
+        "ssh-key": "~/.ssh/id_ed25519_professor"
+    },
+    "server": {
+        "IP":"150.165.37.247",
+        "user": "radiotelescope"
+    },
+    "raspberry": {
+        "IP":"192.168.10.20",
+        "user": "uirapuru"
+    },
+    "usrp_01": {
+        "IP":"192.168.10.2"
+    },
+    "usrp_02": {
+        "IP":"192.168.10.14"
+    }
+>>>>>>> 8f86386 (GNURADIO Flow and HDF5 Handlers working)
+>>>>>>> fc72e7a (Initial Structure)
+}

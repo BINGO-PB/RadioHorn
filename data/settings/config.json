@@ -1,0 +1,162 @@
+{
+    "SSH_key": "~/.ssh/id_rsa",
+    "SSH_user": "uirapuru",
+    "Logger": {
+        "Enabled": "True",
+        "Name": "uirapuru",
+        "Level": "DEBUG",
+        "Handlers": [
+            "ROTATE",
+            "STREAM"
+        ],
+        "Path": "./data/logs",
+        "Host": "localhost",
+        "Port": "9020"
+    },
+    "Watchers": [
+        {
+            "Host": "localhost",
+            "Path": "./data/raw",
+            "Mask": [
+                "*.fits",
+                "*.h5"
+            ]
+        },
+        {
+            "Host": "raspberry",
+            "Path": ".data/raw/callisto",
+            "Mask": [
+                "*.fits"
+            ]
+        }
+    ],
+    "DB_credentials": "./data/settings/.env",
+    "Softwares": {
+        "Names": [
+            "astropy",
+            "numpy",
+            "h5py",
+            "hdf5",
+            "gnuradio",
+            "libuhd"
+        ]
+    },
+    "ScienceGoals": "./data/settings/science_goals.json",
+    "DefaultPaths": {
+        "RawData": "./data/raw",
+        "ProcessedData": "./data/processed",
+        "Logs": "./data/logs",
+        "Settings": "./data/settings",
+        "Scripts": "./data/scripts",
+        "Assets": "./data/assets",
+        "GNUradioFlows": "./data/scripts/gr_flows",
+        "GNUradioBlocks": "./gr_uirapuru",
+        "Code": "./radiotelescope"
+    },
+    "HostsConf": [
+        {
+            "Host": "raspberry",
+            "IP": [
+                {
+                    "LAN": "192.168.10.20"
+                }
+            ],
+            "User": "uirapuru",
+            "Protocols": [
+                {
+                    "Name": "SSH",
+                    "Port": 22,
+                    "Key": "~/.ssh/id_rsa"
+                },
+                {
+                    "Name": "TCP",
+                    "Port": 9020
+                },
+                {
+                    "Name": "RPC",
+                    "Port": 6888
+                },
+                {
+                    "Name": "SERIAL",
+                    "Port": "/dev/ttyUSB0",
+                    "Device": "Callisto"
+                },
+                {
+                    "Name": "SERIAL",
+                    "Port": "/dev/ttyACM0",
+                    "Device": "CalibrationUnit"
+                }
+            ],
+            "Devices": [
+                {
+                    "Name": "Callisto",
+                    "Type": "CALLISTO",
+                    "Protocols": [
+                        {
+                            "Name": "SERIAL",
+                            "Port": "/dev/ttyUSB0"
+                        }
+                    ]
+                },
+                {
+                    "Name": "CalibrationUnit",
+                    "Type": "CAL_UNIT",
+                    "Protocols": [
+                        {
+                            "Name": "SERIAL",
+                            "Port": "/dev/ttyACM0"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "Host": "localhost",
+            "IP": [
+                {
+                    "LAN": "192.168.10.1"
+                },
+                {
+                    "WLAN": "192.168.255.25"
+                },
+                {
+                    "NET": "150.165.37.247"
+                }
+            ],
+            "User": "Radiotelescope",
+            "Protocols": [
+                {
+                    "Name": "SSH",
+                    "Port": 22,
+                    "Key": "~/.ssh/id_rsa"
+                },
+                {
+                    "Name": "TCP",
+                    "Port": 9020
+                }
+            ],
+            "Devices": [
+                {
+                    "Name": "USRP_01",
+                    "Type": "USRP",
+                    "Protocols": [
+                        {
+                            "Name": "UDP",
+                            "Port": "192.168.10.2:49152"
+                        }
+                    ]
+                },
+                {
+                    "Name": "USRP_02",
+                    "Type": "USRP",
+                    "Protocols": [
+                        {
+                            "Name": "UDP",
+                            "Port": "192.168.10.14:49152"
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}
