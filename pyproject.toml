@@ -11,18 +11,15 @@ license = {text = "MIT"}
 authors = [
     {name = "BINGO Collaboration", email = "contact@bingo-collaboration.org"}
 ]
-maintainers = [
-    {name = "BINGO Collaboration", email = "contact@bingo-collaboration.org"}
-]
 keywords = ["radioastronomy", "spectrometer", "gnuradio", "usrp", "astronomy"]
 classifiers = [
     "Development Status :: 3 - Alpha",
-    "Intended Audience :: Science/Research", 
+    "Intended Audience :: Science/Research",
     "License :: OSI Approved :: MIT License",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9", 
+    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Topic :: Scientific/Engineering :: Astronomy",
@@ -30,11 +27,11 @@ classifiers = [
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
 requires-python = ">=3.8"
-
 dependencies = [
     "numpy>=1.21.0",
-    "h5py>=3.6.0", 
+    "h5py>=3.6.0",
     "xarray>=0.20.0",
+    "pydantic>=1.10.0",
     "scipy>=1.8.0",
     "astropy>=5.0.0",
     "holoviews>=1.14.0",
@@ -52,18 +49,14 @@ dev = [
     "pytest-cov>=4.0.0",
     "black>=22.0.0",
     "flake8>=4.0.0",
-    "mypy>=0.991",
-    "pre-commit>=2.20.0",
+    "mypy>=1.0.0",
+    "isort>=5.10.0",
+    "pre-commit>=2.18.0",
 ]
 docs = [
-    "sphinx>=4.5.0",
-    "sphinx-rtd-theme>=1.0.0", 
+    "sphinx>=4.0.0",
+    "sphinx-rtd-theme>=1.0.0",
     "myst-parser>=0.18.0",
-]
-jupyter = [
-    "jupyter>=1.0.0",
-    "ipywidgets>=7.7.0",
-    "jupyterlab>=3.4.0",
 ]
 
 [project.urls]
@@ -72,13 +65,9 @@ Documentation = "https://minihorn.readthedocs.io"
 Repository = "https://github.com/bingo-collaboration/minihorn.git"
 "Bug Tracker" = "https://github.com/bingo-collaboration/minihorn/issues"
 
-[project.scripts]
-minihorn-run = "minihorn.run:main"
-minihorn-viewer = "minihorn.viewer.viewer:main"
-
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["minihorn*"] 
+include = ["minihorn*"]
 
 [tool.setuptools.package-dir]
 "" = "src"
@@ -86,7 +75,6 @@ include = ["minihorn*"]
 [tool.setuptools.package-data]
 "minihorn" = ["*.yml", "*.yaml", "*.json"]
 
-# Black configuration
 [tool.black]
 line-length = 88
 target-version = ['py38', 'py39', 'py310', 'py311']
@@ -105,7 +93,6 @@ extend-exclude = '''
 )/
 '''
 
-# Flake8 configuration (in setup.cfg for compatibility)
 [tool.pytest.ini_options]
 minversion = "6.0"
 addopts = "-ra -q --strict-markers --strict-config"
@@ -114,12 +101,11 @@ python_files = ["test_*.py", "*_test.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 
-# MyPy configuration
 [tool.mypy]
 python_version = "3.8"
 warn_return_any = true
 warn_unused_configs = true
-disallow_untyped_defs = true
+disallow_untyped_defs = false
 disallow_incomplete_defs = true
 check_untyped_defs = true
 disallow_untyped_decorators = true
@@ -140,34 +126,10 @@ module = [
 ]
 ignore_missing_imports = true
 
-# Coverage configuration
-[tool.coverage.run]
-source = ["src"]
-omit = [
-    "*/tests/*",
-    "*/test_*",
-    "setup.py",
-]
-
-[tool.coverage.report]
-exclude_lines = [
-    "pragma: no cover",
-    "def __repr__",
-    "if self.debug:",
-    "if settings.DEBUG",
-    "raise AssertionError",
-    "raise NotImplementedError",
-    "if 0:", 
-    "if __name__ == .__main__.:",
-    "class .*\\bProtocol\\):",
-    "@(abc\\.)?abstractmethod",
-]
-
-# isort import sorting
 [tool.isort]
 profile = "black"
 multi_line_output = 3
 line_length = 88
 known_first_party = ["minihorn"]
-known_third_party = ["numpy", "h5py", "matplotlib", "tkinter", "gnuradio"]
+known_third_party = ["numpy", "h5py", "xarray", "pydantic", "scipy", "astropy", "holoviews", "panel", "matplotlib", "bokeh", "pyyaml", "tqdm", "click"]
 sections = ["FUTURE", "STDLIB", "THIRDPARTY", "FIRSTPARTY", "LOCALFOLDER"]

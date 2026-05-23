@@ -1,0 +1,9 @@
+"""
+Módulo: src/minihorn/infrastructure/config/config_loader.py
+
+Descrição:
+    Módulo do pacote Minihorn.
+
+Copyright BINGO Collaboration
+Last modified: 2026-05-22
+"""

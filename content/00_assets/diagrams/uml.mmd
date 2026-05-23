@@ -1,0 +1,296 @@
+classDiagram
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% DOMAIN
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+namespace Domain {
+
+class Observer{
+<<Entity>>
+location : EarthLocation
+time : TimeRange
+}
+
+class CelestialObject{
+<<Entity>>
+name : str
+coordinate : SkyCoord
+object_type : str
+aliases : list
+metadata : dict
+}
+
+class Pointing{
+<<VO>>
+azimuth
+elevation
+frame
+}
+
+class TimeRange{
+<<VO>>
+start : Time(TAI)
+end : Time(TAI)
+
+duration()
+contains()
+normalize()
+}
+
+class FrequencyRange{
+<<VO>>
+start_hz
+stop_hz
+
+bandwidth()
+}
+
+class BeamPattern{
+<<VO>>
+fwhm_az
+fwhm_el
+}
+
+class Antenna{
+<<Entity>>
+gain
+beam : BeamPattern
+mount_type
+pointing
+}
+
+class Spectrometer{
+<<Abstract>>
+gain
+T_sys
+frequency_range
+channels
+sample_rate
+resolution
+}
+
+class Observation{
+<<Aggregate>>
+
+metadata
+data
+}
+
+class ObservationMetadata{
+<<Entity>>
+
+target
+beam_objects
+moon_separation
+sun_separation
+lst
+}
+
+class ObservationWindow{
+<<VO>>
+timerange
+pointing
+score
+}
+
+class Constraint{
+<<Abstract>>
+}
+
+class ElevationConstraint
+class SunAvoidanceConstraint
+class VisibilityConstraint
+class TimeConstraint
+
+class USRP
+class Skarab
+class Callisto
+
+}
+
+Constraint <|-- ElevationConstraint
+Constraint <|-- SunAvoidanceConstraint
+Constraint <|-- VisibilityConstraint
+Constraint <|-- TimeConstraint
+
+
+Spectrometer <|-- USRP
+Spectrometer <|-- Skarab
+Spectrometer <|-- Callisto
+
+
+Observer --> TimeRange
+Antenna --> BeamPattern
+
+Observation --> ObservationMetadata
+
+ObservationWindow --> Pointing
+ObservationWindow --> TimeRange
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% APPLICATION
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+namespace Application {
+
+class ObservationPlanner{
+<<Service>>
+
+plan()
+}
+
+class AcquisitionService{
+<<Service>>
+
+start()
+stop()
+status()
+}
+
+class MetadataEnrichmentService{
+<<Service>>
+
+enrich()
+}
+
+class BeamObjectResolver{
+<<Service>>
+
+resolve()
+}
+
+class ObservationService{
+<<Service>>
+
+create()
+store()
+}
+
+}
+
+ObservationPlanner --> Constraint
+ObservationPlanner --> CelestialObject
+ObservationPlanner --> Observer
+
+MetadataEnrichmentService --> BeamObjectResolver
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% INFRASTRUCTURE
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+namespace Infrastructure {
+
+class GPSClockProvider{
+<<Infrastructure>>
+}
+
+class NTPProvider{
+<<Infrastructure>>
+}
+
+class SIMBADRepository{
+<<Infrastructure>>
+}
+
+class HorizonsRepository{
+<<Infrastructure>>
+}
+
+class FITSRepository{
+<<Infrastructure>>
+}
+
+class SQLObservationRepository{
+<<Infrastructure>>
+}
+
+class EventBus{
+<<Infrastructure>>
+}
+
+}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% ADAPTERS
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+namespace Adapters {
+
+class USRPAdapter{
+<<Adapter>>
+}
+
+class CallistoAdapter{
+<<Adapter>>
+}
+
+class SkarabAdapter{
+<<Adapter>>
+}
+
+class SensorAdapter{
+<<Adapter>>
+}
+
+class AstroqueryAdapter{
+<<Adapter>>
+}
+
+class SkyfieldAdapter{
+<<Adapter>>
+}
+
+}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% PRESENTATION
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+namespace Presentation {
+
+class PanelDashboard{
+<<Presentation>>
+}
+
+class RESTAPI{
+<<Presentation>>
+}
+
+class CLI{
+<<Presentation>>
+}
+
+class Notebook{
+<<Presentation>>
+}
+
+}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Connections
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+AcquisitionService --> Spectrometer
+AcquisitionService --> EventBus
+
+ObservationService --> SQLObservationRepository
+
+MetadataEnrichmentService --> EventBus
+
+BeamObjectResolver --> AstroqueryAdapter
+BeamObjectResolver --> SkyfieldAdapter
+
+USRPAdapter --> USRP
+CallistoAdapter --> Callisto
+SkarabAdapter --> Skarab
+
+PanelDashboard --> ObservationService
+RESTAPI --> ObservationService
+CLI --> ObservationService
+Notebook --> ObservationService

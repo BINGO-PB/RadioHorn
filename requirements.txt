@@ -1,25 +1,18 @@
-# Core scientific computing
 numpy>=1.21.0
 h5py>=3.6.0
 xarray>=0.20.0
+pydantic>=1.10.0
 scipy>=1.8.0
-
-# Astronomy and coordinates
 astropy>=5.0.0
-
-# GNU Radio and SDR
-# only via conda
-# gnuradio>=3.10.0
-#uhd>=4.1.0
-#pyrtlsdr>=0.2.9
-
-# Visualization and UI  
 holoviews>=1.14.0
 panel>=0.14.0
 matplotlib>=3.5.0
 bokeh>=2.4.0
+pyyaml>=6.0
+tqdm>=4.62.0
+click>=8.0.0
 
-# Development and testing
+# Optional / development
 pytest>=6.2.0
 pytest-cov>=4.0.0
 black>=22.0.0
@@ -27,13 +20,6 @@ flake8>=4.0.0
 mypy>=1.0.0
 isort>=5.10.0
 pre-commit>=2.18.0
-
-# Documentation
 sphinx>=4.0.0
 sphinx-rtd-theme>=1.0.0
 myst-parser>=0.18.0
-
-# Utilities
-pyyaml>=6.0
-tqdm>=4.62.0
-click>=8.0.0

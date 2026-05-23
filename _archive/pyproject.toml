@@ -1,0 +1,174 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "minihorn"
+version = "0.1.0"
+description = "Espectrômetro de Radioastronomia baseado em GNU Radio"
+readme = "README.md"
+license = {text = "MIT"}
+authors = [
+    {name = "BINGO Collaboration", email = "contact@bingo-collaboration.org"}
+]
+maintainers = [
+    {name = "BINGO Collaboration", email = "contact@bingo-collaboration.org"}
+]
+keywords = ["radioastronomy", "spectrometer", "gnuradio", "usrp", "astronomy"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research", 
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9", 
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Scientific/Engineering :: Astronomy",
+    "Topic :: Scientific/Engineering :: Physics",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+requires-python = ">=3.8"
+
+dependencies = [
+    "numpy>=1.21.0",
+    "h5py>=3.6.0", 
+    "xarray>=0.20.0",
+    "pydantic>=1.10.0",
+    "scipy>=1.8.0",
+    "astropy>=5.0.0",
+    "holoviews>=1.14.0",
+    "panel>=0.14.0",
+    "matplotlib>=3.5.0",
+    "bokeh>=2.4.0",
+    "pyyaml>=6.0",
+    "tqdm>=4.62.0",
+    "click>=8.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=6.2.0",
+    "pytest-cov>=4.0.0",
+    "black>=22.0.0",
+    "flake8>=4.0.0",
+    "mypy>=0.991",
+    "pre-commit>=2.20.0",
+]
+docs = [
+    "sphinx>=4.5.0",
+    "sphinx-rtd-theme>=1.0.0", 
+    "myst-parser>=0.18.0",
+]
+jupyter = [
+    "jupyter>=1.0.0",
+    "ipywidgets>=7.7.0",
+    "jupyterlab>=3.4.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/bingo-collaboration/minihorn"
+Documentation = "https://minihorn.readthedocs.io"
+Repository = "https://github.com/bingo-collaboration/minihorn.git"
+"Bug Tracker" = "https://github.com/bingo-collaboration/minihorn/issues"
+
+[project.scripts]
+minihorn-run = "minihorn.run:main"
+minihorn-viewer = "minihorn.viewer.viewer:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["minihorn*"] 
+
+[tool.setuptools.package-dir]
+"" = "src"
+
+[tool.setuptools.package-data]
+"minihorn" = ["*.yml", "*.yaml", "*.json"]
+
+# Black configuration
+[tool.black]
+line-length = 88
+target-version = ['py38', 'py39', 'py310', 'py311']
+include = '\.pyi?$'
+extend-exclude = '''
+/(
+  # directories
+  \.eggs
+  | \.git
+  | \.hg
+  | \.mypy_cache
+  | \.tox
+  | \.venv
+  | build
+  | dist
+)/
+'''
+
+# Flake8 configuration (in setup.cfg for compatibility)
+[tool.pytest.ini_options]
+minversion = "6.0"
+addopts = "-ra -q --strict-markers --strict-config"
+testpaths = ["tests"]
+python_files = ["test_*.py", "*_test.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+
+# MyPy configuration
+[tool.mypy]
+python_version = "3.8"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+disallow_untyped_decorators = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+warn_no_return = true
+warn_unreachable = true
+strict_equality = true
+
+[[tool.mypy.overrides]]
+module = [
+    "gnuradio.*",
+    "uhd.*",
+    "rtlsdr.*",
+    "holoviews.*",
+    "panel.*",
+]
+ignore_missing_imports = true
+
+# Coverage configuration
+[tool.coverage.run]
+source = ["src"]
+omit = [
+    "*/tests/*",
+    "*/test_*",
+    "setup.py",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "if self.debug:",
+    "if settings.DEBUG",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if 0:", 
+    "if __name__ == .__main__.:",
+    "class .*\\bProtocol\\):",
+    "@(abc\\.)?abstractmethod",
+]
+
+# isort import sorting
+[tool.isort]
+profile = "black"
+multi_line_output = 3
+line_length = 88
+known_first_party = ["minihorn"]
+known_third_party = ["numpy", "h5py", "matplotlib", "tkinter", "gnuradio"]
+sections = ["FUTURE", "STDLIB", "THIRDPARTY", "FIRSTPARTY", "LOCALFOLDER"]
