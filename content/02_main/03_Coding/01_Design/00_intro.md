@@ -1,63 +1,385 @@
-# RadioHorn
+# MiniHorn
 
-## Descrição
+## Introdução
 
-Este repositório tem por objetivos:
+Este documento expressa a visão de design para a suíte de radioastronomia do Minihorn e define a base de código que deve ser implementada em `src/radioastro`.
 
-1. apresentar os princípios de radioastronomia
-2. Abrigar o código para o funcionamento da minicorneta
-    1. Frontend: interface acessível via web com funcionalidades para
-        - planejar observação
-        - controlar o hardware e software para observação
-        - visualizar dados offline
-        - visualizar dados em real-time
-    2. Backend: rodando em máquina local com deploy de payload para raspberry, controla os sistemas de aquisição de dados:
-        - controle dos dispositivos (raspberry + computador auxiliar, caso disponível)
-        - controle de gnuradio flow para aquisição de dados, com salvamento, streaming e calibração.
+A ideia central é separar o sistema em domínios ricos, com contratos claros entre camadas, usando Domain-Driven Design, ports/adapters e um broker de eventos para orquestração. O modelo deve isolar regras de negócio do hardware e permitir evolução incremental sem ruptura.
 
-## Frontend
+## Escolhas de Design
 
-1. Conexão com backend fornece posição, data e hora local e altitude e azimute. Na ausência de sensor acelerometro, aceita entrada manual de apontamento.
-2. Entradas de datas inicial e final permite planejar experiencia, como em [planning](notebooks/01_Planning.ipynb)
-3. Aba "Observação" solicita ao backend informações disponíveis para rodar o sistema, presença do raspberry, conectividade, sensores e lista possibilidades de arquivos gnuradio para serem usados em widget selecionável.
-4. É possível determinar tempo para aquisição de dados ou deixar rodando non-stop.
-5. Aba "Visualização de Dados" permite selecionar uma origem e um caminho (com IP) onde serão buscados os arquivos hdf5.
-6. Caixa de seleção múltipla permite selecionar os arquivos ou utilizar filtros para a seleção (tempo inicial, final, banda de frequencia, modo "SKY" ou "CALIBRATION")
-7. Painel com visualização do waterfall obtido, permitindo zoom, pan.
-8. Opçoes de manipulação:
-    - subtract baseline
-    - subtract calibration
-    - resample temporal
-    - resample de frequencia
-9. Modo "Real Time" faz a mesma coisa, mas automaticamente plot os arquivos hdf5 que aparecerem no modo "SKY" e exibe lista dos modos "CALIBRATION" para serem utilizados no substract. Se mais de um arquivo de calibration for selecionado, toma a média deles antes de aplicar a subtraction.
-10. Na aba "Real Time", pode consumir o stream de dados do raspberry para visualizar
+### 1. Domínio rico e agregados
 
-## Backend
+O domínio agrupa conceitos científicos e instrumentais. Os agregados encapsulam invariantes:
 
-1. Controla a execução de um flow gnuradio em outra thread
-2. Carrega configuração dos parâmetros da observação via toml
-3. Configura os parametros necessários
-4. Permite testar o rtlsdr
-5. Recebe os dados do stream ZMQ do raspberry
-6. Salva os dados em hdf5
-7. Envia os dados hdf5 pra google drive configurado
-8. Responde ao frontend
+- `Radiotelescope` controla feixe, antena e receptor como um agregado coerente.
+- `ObservationSession` representa a sessão de observação, validade temporal e estado do fluxo.
+- `Track` e `Pointing` são objetos de valor do domínio de astrometria.
+- `ObservationData` carrega o produto científico e os metadados associados.
 
+### 2. Value Objects
 
+Value objects são usados para modelar conceitos imutáveis e validáveis:
 
-### TECHSTACK
+- `FrequencyRange`
+- `TimeRange`
+- `Location`
+- `BeamProfile`
+- `TargetPosition`
+- `FluxSample`
+- `ObservationMetadata`
 
-- Persistencia de dados com POsGreSQL via SQLMODEL
-- Modelagem com SQLModel e Pydantic
-- Formato de dados com HDF5 em modelo semelhante ao SDHDF da CSIRO
-- GNURADIO controla rtlsdr e envia stream ZMQ
+Esses objetos não têm identidade própria, apenas valor e semântica.
 
-## Convencoes
-- Use nomes em `snake_case` para modulos, funcoes e arquivos.
-- Arquivos com primeira linha indicando caminho
-- Documentação de modulo com docstric no nível de modulo, informando caminho do arquivo, breve descrição, copyright BINGO Collaboration, last modified
-- codigo com classe e funções públicas documentadas e com anotação de tipos primitivos
-- comentários inline onde justificável e, principalmente, em qualquer função privada não trivial (curto)
-multidimensionais e metadatos com XARRAY + DASK
-- Visualização com Holoviews + Panel
+### 3. Bounded Contexts
 
+O sistema é dividido em contextos limitados com responsabilidades separadas:
+
+- `instrument` (instrumento físico, antena, receptor, backend)
+- `source` (fontes astronômicas, satélites, catálogos, dummy sources)
+- `observation` (planejamento, execução, sessão, estado)
+- `processing` (pipeline de dados, filtragem, mascaramento, resample)
+- `calibration` (ganho, bandpass, fluxo absoluto)
+- `data_product` (TOD, produtos de observação, metadados)
+- `visualization` (viewer, mapas, espectro, dashboards)
+- `workflow` (pipeline, tarefas, orquestração)
+
+### 4. Portas e Adapters
+
+A arquitetura hexagonal (ports/adapters) garante que o domínio não dependa de infra:
+
+- ports: repositórios, provedores de tempo, adaptadores de hardware, broker de eventos
+- adapters: USRP/RTL-SDR, GNU Radio, HDF5/Zarr, Skyfield, Astroquery, ZMQ/event bus
+
+### 5. Event Broker
+
+O broker de eventos é o backbone da orquestração, conectando produtores e consumidores de eventos:
+
+- eventos de comando: `ObservationRequested`, `StartAcquisition`, `StartCalibration`
+- eventos de domínio: `TrackCalculated`, `DataChunkCaptured`, `CalibrationApplied`
+- eventos de integração: `DataPersisted`, `ViewerUpdated`, `ObservationCompleted`
+
+Esse broker pode ser um barramento interno com pub/sub e também suportar ZMQ ou Redis no futuro.
+
+## Domínios, Agregados e Value Objects
+
+### Domain: Instrument
+
+- `Radiotelescope` (Aggregate Root)
+- `Antenna` (Aggregate / VO)
+- `BeamProfile` (Value Object)
+- `Receiver` (Aggregate Root)
+- `SpectrometerSession` (Aggregate Root)
+- `Controller`, `Sensor`, `Monitor` (subdomínios instrumentais)
+
+### Domain: Source
+
+- `AstroSource` / `RadioSource` (Aggregate Root)
+- `LocalSource` / `SatelliteSource` / `PlanetSource` / `SunSource` / `MoonSource`
+- `CatalogSource`, `DummySource`, `ExtendedSource`
+- `SourcePosition`, `SourceFluxModel` (Value Objects)
+
+### Domain: Observation
+
+- `ObservationSession` (Aggregate Root)
+- `ObservationPlan` / `ObservationRequest`
+- `Target` (Value Object)
+- `Track` (Value Object)
+- `Pointing` (Value Object)
+- `Signal` / `ObservationData`
+- `ObservationMetadata` (Value Object)
+
+### Domain: Processing e Calibration
+
+- `Pipeline` / `Task` / `Workflow`
+- `Filter`, `Resample`, `Mask`, `Convolve`
+- `GainCalibration`, `BandPassCalibration`, `FluxCalibration`
+- `BaselineModel`, `RFIMask`, `QualityMask`
+
+### Domain: Data Product
+
+- `TOD` / `Time-Ordered Data`
+- `ObservationProduct`
+- `SimulationProduct`
+- `ImageCube`, `SkyMap`, `Mosaic`
+- `Metadata` / `Provenance`
+
+### Domain: Visualization
+
+- `SkyChart`, `SpectrumViewer`, `ImageViewer`, `Dashboard`
+- `LightCurve`, `WaterfallPlot`, `RFIOverlay`
+
+## Arquitetura em Camadas
+
+### Camada de Domínio
+
+Contém os modelos puros, regras de negócio e invariantes. Não importa se a origem dos dados é hardware, arquivo HDF5 ou simulação.
+
+### Camada de Aplicação
+
+Responsável pela orquestração dos casos de uso:
+
+- `ObservationPlanner`
+- `AcquisitionService`
+- `CalibrationService`
+- `StorageService`
+- `ViewerService`
+- `DataExportService`
+- `ObservationWorkflow`
+
+Aqui estão os casos de uso, validações de processo e a conexão entre eventos.
+
+### Camada de Infraestrutura
+
+Implementa adaptadores concretos:
+
+- hardware: `USRPAdapter`, `RTLSDRAdapter`, `GNURadioFlow`
+- storage: `HDF5Engine`, `ZarrEngine`, `DatabaseRepository`
+- serviços astronômicos: `SkyfieldProvider`, `AstroqueryAdapter`
+- broker: `EventBusAdapter`, `ZMQBroker`
+- logging e observabilidade
+
+### Camada de Interfaces
+
+Exposição para o usuário e sistemas externos:
+
+- CLI
+- Panel/HoloViews dashboard
+- HTTP/REST API (futuro)
+- comandos de execução e monitoramento
+
+## Workflow Geral com Event Broker
+
+O workflow deve ser dirigido por eventos e comandos:
+
+1. Usuário define observação em `settings.toml` ou CLI
+2. `ObservationPlanner` constrói `ObservationPlan` e publica `ObservationScheduled`
+3. `ObservationWorkflow` recebe o evento e dispara `StartAcquisition`
+4. `AcquisitionService` inicializa `Radiotelescope`, `SpectrometerSession` e `GNURadioFlow`
+5. O broker propaga `DataChunkCaptured` para pipelines de `Processing` e `Storage`
+6. `CalibrationService` aplica `GainCalibration` e `BandPassCalibration`
+7. `StorageService` persiste `ObservationData` em HDF5/Zarr
+8. `ViewerService` atualiza o painel em tempo real
+9. Ao final, `ObservationCompleted` é emitido com metadata e produtos finais
+
+### Event Broker como Orquestrador
+
+O broker desacopla componentes:
+
+- serviços não chamam diretamente uns aos outros
+- cada etapa publica eventos e escuta eventos relevantes
+- facilita replay, audit trail e integração de múltiplos consumidores
+
+Exemplo de eventos:
+
+- `ObservationRequested`
+- `TrackCalculated`
+- `AcquisitionStarted`
+- `CalibrationStarted`
+- `DataPersisted`
+- `ObservationCompleted`
+
+## Diagrama PUML Revisado
+
+```plantuml
+@startuml RadioAstroArchitecture
+
+skinparam packageStyle rectangle
+skinparam componentStyle rectangle
+skinparam shadowing false
+
+title RadioAstro Architecture — Domínio, Aplicação, Infraestrutura
+
+package "Interfaces" {
+    component CLI
+    component PanelViewer
+    component "HTTP API" as HTTP_API
+}
+
+package "Application" {
+    component ObservationWorkflow
+    component ObservationPlanner
+    component AcquisitionService
+    component CalibrationService
+    component StorageService
+    component ViewerService
+    component DataExportService
+    component EventBroker
+}
+
+package "Domain" {
+    component Radiotelescope
+    component BeamProfile
+    component Antenna
+    component Receiver
+    component SpectrometerSession
+    component ObservationSession
+    component ObservationPlan
+    component Track
+    component Pointing
+    component AstroSource
+    component RadioSource
+    component ObservationData
+    component ObservationMetadata
+    component CalibrationProfile
+    component BaselineModel
+    component RFIMask
+    component TOD
+    component SkyMap
+}
+
+package "Infrastructure" {
+    component USRPAdapter
+    component GNURadioFlow
+    component SkyfieldProvider
+    component AstroqueryAdapter
+    component HDF5Engine
+    component ZarrEngine
+    component DatabaseRepository
+    component EventBusAdapter
+    component Logger
+}
+
+CLI --> ObservationWorkflow
+PanelViewer --> ViewerService
+HTTP_API --> ObservationWorkflow
+
+ObservationWorkflow --> ObservationPlanner
+ObservationWorkflow --> AcquisitionService
+ObservationWorkflow --> CalibrationService
+ObservationWorkflow --> StorageService
+ObservationWorkflow --> ViewerService
+ObservationWorkflow --> DataExportService
+ObservationWorkflow --> EventBroker
+
+ObservationPlanner --> ObservationPlan
+ObservationPlanner --> Track
+ObservationPlanner --> AstroSource
+ObservationPlanner --> RadioSource
+ObservationPlanner --> SkyfieldProvider
+
+AcquisitionService --> Radiotelescope
+AcquisitionService --> SpectrometerSession
+AcquisitionService --> GNURadioFlow
+AcquisitionService --> HDF5Engine
+
+CalibrationService --> CalibrationProfile
+CalibrationService --> BaselineModel
+CalibrationService --> RFIMask
+CalibrationService --> ObservationData
+
+StorageService --> ObservationData
+StorageService --> HDF5Engine
+StorageService --> ZarrEngine
+StorageService --> DatabaseRepository
+
+ViewerService --> ObservationData
+ViewerService --> PanelViewer
+ViewerService --> EventBroker
+
+EventBroker --> EventBusAdapter
+EventBroker --> ObservationWorkflow
+EventBroker --> CalibrationService
+EventBroker --> StorageService
+EventBroker --> ViewerService
+
+Radiotelescope --> BeamProfile
+Radiotelescope --> Antenna
+Radiotelescope --> Receiver
+
+ObservationData --> ObservationMetadata
+ObservationData --> TOD
+ObservationData --> SkyMap
+
+note right of ObservationPlanner
+  TODO: validar scan patterns e schedules
+end note
+
+note left of CalibrationService
+  TODO: hot/cold calibration, bandpass, RFI flagging
+end note
+
+note right of StorageService
+  TODO: esquema HDF5/Zarr, metadados completos
+end note
+
+note left of EventBroker
+  TODO: implementar canal de eventos desacoplado
+end note
+
+@enduml
+```
+
+## Estrutura de Arquivos em `/src/radioastro`
+
+```
+├── 📁 adapters
+│   ├── 📁 catalog
+│   ├── 📁 hardware
+│   │   ├── 📁 callisto
+│   │   ├── 📁 gnuradio
+│   │   ├── 📁 rtlsdr
+│   │   └── 📁 usrp
+│   ├── 📁 import
+│   │   └── 📁 fits
+│   ├── 📁 messaging
+│   │   └── 📁 zmq
+│   └── 📁 persistence
+│       ├── 📁 hdf5
+│       └── 📁 sql
+├── 📁 application
+│   ├── 📁 handlers
+│   ├── 📁 scheduler
+│   ├── 📁 services
+│   └── 📁 workflows
+├── 📁 contracts
+│   ├── 📁 commands
+│   ├── 📁 events
+│   ├── 📁 messaging
+│   └── 📁 queries
+├── 📁 docs
+│   └── 📁 uml
+├── 📁 domain
+│   ├── 📁 calibration
+│   │   └── 🐍 models.py
+│   ├── 📁 data_product
+│   │   └── 🐍 models.py
+│   ├── 📁 dataproduct
+│   ├── 📁 instrument
+│   │   └── 🐍 models.py
+│   ├── 📁 observation
+│   │   └── 🐍 models.py
+│   ├── 📁 processing
+│   │   └── 🐍 models.py
+│   ├── 📁 shared
+│   │   ├── 📁 context
+│   │   ├── 📁 entities
+│   │   ├── 📁 events
+│   │   └── 📁 value_objects
+│   ├── 📁 source
+│   │   └── 🐍 models.py
+│   ├── 📁 visualization
+│   │   └── 🐍 models.py
+│   └── 📁 workflow
+├── 📁 infrastructure
+│   ├── 📁 adapters
+│   │   ├── 🐍 gnuradio_adapter.py
+│   │   ├── 🐍 skyfield_adapter.py
+│   │   └── 🐍 storage_adapters.py
+│   ├── 📁 config
+│   ├── 📁 dependency_injection
+│   ├── 📁 logging
+│   ├── 📁 monitoring
+│   ├── 📁 repositories
+│   │   └── 🐍 data_repository.py
+│   └── 🐍 broker.py
+├── 📁 plugins
+├── 📁 ports
+│   ├── 📁 catalog
+│   ├── 📁 hardware
+│   ├── 📁 messaging
+│   ├── 📁 repositories
+│   ├── 📁 storage
+│   └── 🐍 adapters.py
+└── 📁 tests
+```
