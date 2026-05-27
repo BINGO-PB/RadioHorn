@@ -179,207 +179,591 @@ Exemplo de eventos:
 - `DataPersisted`
 - `ObservationCompleted`
 
+
+## Estrutura de Arquivos em `/src/radioastro`
+
+
+
 ## Diagrama PUML Revisado
 
 ```plantuml
-@startuml RadioAstroArchitecture
+@startuml
+package "Core Domains" {
 
-skinparam packageStyle rectangle
-skinparam componentStyle rectangle
-skinparam shadowing false
+    package "Instrument" {
+      class RadioTelescope
+      package "Frontend" {
+          package "Antenna" {
+            class Antenna
+            class Beam
+Antenna o-- Beam
+          }
+          package "Receiver" {
+            class Receiver
+            class Components
+            class Inputs
+            class Outputs
+            class StateMachine
+            class NoiseInjection
+Receiver *-- Components
+Receiver *-- Inputs
+Receiver *-- Outputs
+NoiseInjection --> StateMachine
+Receiver --> StateMachine
+          }
+Frontend o-- Receiver
+Frontend o-- Antenna
+        }
+      package "Backend" {
+        class Spectrometer
+        class RTLSDRSpectrometer
+        class USRPSpectrometer
+        class CallistoSpectrometer
+        class SKARABSpectrometer
+        class GNURADIOSpectrometer
+Spectrometer <|.. RTLSDRSpectrometer
+Spectrometer <|.. USRPSpectrometer
+Spectrometer <|.. CallistoSpectrometer
+Spectrometer <|.. SKARABSpectrometer
+Spectrometer <|.. GNURADIOSpectrometer
+      }
+Backend o-- Spectrometer
+      package "Sensor" {
+        class HWSensor
+        class EnvironmentSensor
+        class SystemSensor
+Sensor <|.. HWSensor
+Sensor <|.. EnvironmentSensor
+Sensor <|.. SystemSensor
 
-title RadioAstro Architecture — Domínio, Aplicação, Infraestrutura
+      }
 
-package "Interfaces" {
-    component CLI
-    component PanelViewer
-    component "HTTP API" as HTTP_API
+      class Controller
+Backend --> Controller
+Frontend--> Controller
+"Sensor" --> Controller
+RadioTelescope o-- Frontend
+RadioTelescope o-- Backend
+    }
+
+  package "Source" {
+    abstract class Source {
+
+    +position()
+    +flux()
+    }
+
+
+    class LocalSource
+
+    class RadioSource
+
+    class ExtendedSource
+
+    class Sun
+    class Moon
+    class Planet
+    class EarthSatellite
+    class CatalogSource
+class DummySource
+
+class FluxModel
+
+    Source <|-- LocalSource
+    Source <|-- RadioSource
+    Source <|-- ExtendedSource
+
+    LocalSource <|-- Sun
+    LocalSource <|-- Moon
+    LocalSource <|-- Planet
+    LocalSource <|-- EarthSatellite
+
+    RadioSource <|-- CatalogSource
+  }
+
+
+  package "Observation" {
+
+  class Observation <<AggregateRoot>>
+
+  class ObservationPlanning
+  class ObservationSession
+  class ObservationSimulation
+  class Target
+  class Track
+class Flux
+
+  Observation *-- ObservationPlanning
+  Observation *-- ObservationSession
+  Observation *-- Track
+Observation *-- Flux
+  Observation --> Source
+
+  }
+
+
+
+package "DataProduct" {
+
+abstract class DataProduct <<AggregateRoot>> {
+
++id:UUID
+
++metadata:Metadata
+
++provenance:Provenance
+
 }
 
-package "Application" {
-    component ObservationWorkflow
-    component ObservationPlanner
-    component AcquisitionService
-    component CalibrationService
-    component StorageService
-    component ViewerService
-    component DataExportService
-    component EventBroker
+
+class Metadata {
+
++observation_id:UUID
+
++instrument_id:UUID
+
++frequency_range:FrequencyRange
+
++time_range:TimeRange
+
++tags:list[str]
+
 }
 
-package "Domain" {
-    component Radiotelescope
-    component BeamProfile
-    component Antenna
-    component Receiver
-    component SpectrometerSession
-    component ObservationSession
-    component ObservationPlan
-    component Track
-    component Pointing
-    component AstroSource
-    component RadioSource
-    component ObservationData
-    component ObservationMetadata
-    component CalibrationProfile
-    component BaselineModel
-    component RFIMask
-    component TOD
-    component SkyMap
+
+class Provenance {
+
++created_at:datetime
+
++software_version:str
+
++processing_steps:list[str]
+
 }
 
-package "Infrastructure" {
-    component USRPAdapter
-    component GNURadioFlow
-    component SkyfieldProvider
-    component AstroqueryAdapter
-    component HDF5Engine
-    component ZarrEngine
-    component DatabaseRepository
-    component EventBusAdapter
-    component Logger
+
+abstract class Payload
+
+
+class RawData {
+
++data:bytes|ndarray
+
++sampling_rate:float
+
++encoding:str
+
++dimensions:tuple
 }
 
-CLI --> ObservationWorkflow
-PanelViewer --> ViewerService
-HTTP_API --> ObservationWorkflow
 
-ObservationWorkflow --> ObservationPlanner
-ObservationWorkflow --> AcquisitionService
-ObservationWorkflow --> CalibrationService
-ObservationWorkflow --> StorageService
-ObservationWorkflow --> ViewerService
-ObservationWorkflow --> DataExportService
-ObservationWorkflow --> EventBroker
+class TOD
 
-ObservationPlanner --> ObservationPlan
-ObservationPlanner --> Track
-ObservationPlanner --> AstroSource
-ObservationPlanner --> RadioSource
-ObservationPlanner --> SkyfieldProvider
+class IQData
 
-AcquisitionService --> Radiotelescope
-AcquisitionService --> SpectrometerSession
-AcquisitionService --> GNURadioFlow
-AcquisitionService --> HDF5Engine
+class AstroEvent
 
-CalibrationService --> CalibrationProfile
-CalibrationService --> BaselineModel
-CalibrationService --> RFIMask
-CalibrationService --> ObservationData
+class Spectrum
 
-StorageService --> ObservationData
-StorageService --> HDF5Engine
-StorageService --> ZarrEngine
-StorageService --> DatabaseRepository
+class CalibrationData
 
-ViewerService --> ObservationData
-ViewerService --> PanelViewer
-ViewerService --> EventBroker
+class CalibratedData
 
-EventBroker --> EventBusAdapter
-EventBroker --> ObservationWorkflow
-EventBroker --> CalibrationService
-EventBroker --> StorageService
-EventBroker --> ViewerService
+class ImageCube
 
-Radiotelescope --> BeamProfile
-Radiotelescope --> Antenna
-Radiotelescope --> Receiver
+class SkyMap
 
-ObservationData --> ObservationMetadata
-ObservationData --> TOD
-ObservationData --> SkyMap
+class SensorData
 
-note right of ObservationPlanner
-  TODO: validar scan patterns e schedules
-end note
 
-note left of CalibrationService
-  TODO: hot/cold calibration, bandpass, RFI flagging
-end note
+DataProduct *-- Metadata
 
-note right of StorageService
-  TODO: esquema HDF5/Zarr, metadados completos
-end note
+DataProduct *-- Provenance
 
-note left of EventBroker
-  TODO: implementar canal de eventos desacoplado
-end note
+DataProduct *-- Payload
+
+
+Payload <|-- RawData
+
+RawData <|-- TOD
+RawData <|-- IQData
+RawData <|-- CalibrationData
+
+Payload <|-- Spectrum
+Payload <|-- CalibratedData
+Payload <|-- ImageCube
+Payload <|-- SkyMap
+Payload <|-- SensorData
+Payload <|-- AstroEvent
+}
+
+
+  package "Workflow" {
+
+  class Workflow <<AggregateRoot>>
+
+  class Pipeline
+  class Step
+
+  Workflow *-- Pipeline
+  Pipeline *-- Step
+
+  }
+
+
+  package "Execution" {
+
+  class Task
+
+  class Scheduler
+
+  class Worker
+
+  Step --> Task : generates
+
+  Scheduler --> Task
+
+  Worker --> Task
+
+  }
+
+package "Shared" {
+  class Context {
+
++science:ScienceContext
+
++execution:ExecutionContext
+
+}
+
+
+class ScienceContext {
+
++observation_id:UUID
+
++session_id:UUID
+
++target_id:UUID
+
++telescope_id:UUID
+
+}
+
+
+class ExecutionContext {
+
++workflow_id:UUID
+
++task_id:UUID
+
++worker_id:UUID
+
++correlation_id:UUID
+
+}
+
+
+Context *-- ScienceContext
+Context *-- ExecutionContext
+
+
+
+}
+
+
+
 
 @enduml
 ```
 
-## Estrutura de Arquivos em `/src/radioastro`
 
-```
-├── 📁 adapters
-│   ├── 📁 catalog
-│   ├── 📁 hardware
-│   │   ├── 📁 callisto
-│   │   ├── 📁 gnuradio
-│   │   ├── 📁 rtlsdr
-│   │   └── 📁 usrp
-│   ├── 📁 import
-│   │   └── 📁 fits
-│   ├── 📁 messaging
-│   │   └── 📁 zmq
-│   └── 📁 persistence
-│       ├── 📁 hdf5
-│       └── 📁 sql
-├── 📁 application
-│   ├── 📁 handlers
-│   ├── 📁 scheduler
-│   ├── 📁 services
-│   └── 📁 workflows
-├── 📁 contracts
-│   ├── 📁 commands
-│   ├── 📁 events
-│   ├── 📁 messaging
-│   └── 📁 queries
-├── 📁 docs
-│   └── 📁 uml
-├── 📁 domain
-│   ├── 📁 calibration
-│   │   └── 🐍 models.py
-│   ├── 📁 data_product
-│   │   └── 🐍 models.py
-│   ├── 📁 dataproduct
-│   ├── 📁 instrument
-│   │   └── 🐍 models.py
-│   ├── 📁 observation
-│   │   └── 🐍 models.py
-│   ├── 📁 processing
-│   │   └── 🐍 models.py
-│   ├── 📁 shared
-│   │   ├── 📁 context
-│   │   ├── 📁 entities
-│   │   ├── 📁 events
-│   │   └── 📁 value_objects
-│   ├── 📁 source
-│   │   └── 🐍 models.py
-│   ├── 📁 visualization
-│   │   └── 🐍 models.py
-│   └── 📁 workflow
-├── 📁 infrastructure
-│   ├── 📁 adapters
-│   │   ├── 🐍 gnuradio_adapter.py
-│   │   ├── 🐍 skyfield_adapter.py
-│   │   └── 🐍 storage_adapters.py
-│   ├── 📁 config
-│   ├── 📁 dependency_injection
-│   ├── 📁 logging
-│   ├── 📁 monitoring
-│   ├── 📁 repositories
-│   │   └── 🐍 data_repository.py
-│   └── 🐍 broker.py
-├── 📁 plugins
-├── 📁 ports
-│   ├── 📁 catalog
-│   ├── 📁 hardware
-│   ├── 📁 messaging
-│   ├── 📁 repositories
-│   ├── 📁 storage
-│   └── 🐍 adapters.py
-└── 📁 tests
+
+```plantuml
+@startuml
+package "Core Domains" {
+
+    package "Instrument" {
+      class RadioTelescope
+      package "Frontend" {
+          package "Antenna" {
+            class Antenna
+            class Beam
+Antenna o-- Beam
+          }
+          package "Receiver" {
+            class Receiver
+            class Components
+            class Inputs
+            class Outputs
+            class StateMachine
+            class NoiseInjection
+Receiver *-- Components
+Receiver *-- Inputs
+Receiver *-- Outputs
+NoiseInjection --> StateMachine
+Receiver --> StateMachine
+          }
+Frontend o-- Receiver
+Frontend o-- Antenna
+        }
+      package "Backend" {
+        class Spectrometer
+        class RTLSDRSpectrometer
+        class USRPSpectrometer
+        class CallistoSpectrometer
+        class SKARABSpectrometer
+        class GNURADIOSpectrometer
+Spectrometer <|.. RTLSDRSpectrometer
+Spectrometer <|.. USRPSpectrometer
+Spectrometer <|.. CallistoSpectrometer
+Spectrometer <|.. SKARABSpectrometer
+Spectrometer <|.. GNURADIOSpectrometer
+      }
+Backend o-- Spectrometer
+      package "Sensor" {
+        class HWSensor
+        class EnvironmentSensor
+        class SystemSensor
+Sensor <|.. HWSensor
+Sensor <|.. EnvironmentSensor
+Sensor <|.. SystemSensor
+
+      }
+
+      class Controller
+Backend --> Controller
+Frontend--> Controller
+"Sensor" --> Controller
+RadioTelescope o-- Frontend
+RadioTelescope o-- Backend
+    }
+
+  package "Source" {
+    abstract class Source {
+
+    +position()
+    +flux()
+    }
+
+
+    class LocalSource
+
+    class RadioSource
+
+    class ExtendedSource
+
+    class Sun
+    class Moon
+    class Planet
+    class EarthSatellite
+    class CatalogSource
+class DummySource
+
+class FluxModel
+
+    Source <|-- LocalSource
+    Source <|-- RadioSource
+    Source <|-- ExtendedSource
+
+    LocalSource <|-- Sun
+    LocalSource <|-- Moon
+    LocalSource <|-- Planet
+    LocalSource <|-- EarthSatellite
+
+    RadioSource <|-- CatalogSource
+  }
+
+
+  package "Observation" {
+
+  class Observation <<AggregateRoot>>
+
+  class ObservationPlanning
+  class ObservationSession
+  class ObservationSimulation
+  class Target
+  class Track
+class Flux
+
+  Observation *-- ObservationPlanning
+  Observation *-- ObservationSession
+  Observation *-- Track
+Observation *-- Flux
+  Observation --> Source
+
+  }
+
+
+
+package "DataProduct" {
+
+abstract class DataProduct <<AggregateRoot>> {
+
++id:UUID
+
++metadata:Metadata
+
++provenance:Provenance
+
+}
+
+
+class Metadata {
+
++observation_id:UUID
+
++instrument_id:UUID
+
++frequency_range:FrequencyRange
+
++time_range:TimeRange
+
++tags:list[str]
+
+}
+
+
+class Provenance {
+
++created_at:datetime
+
++software_version:str
+
++processing_steps:list[str]
+
+}
+
+
+abstract class Payload
+
+
+class RawData {
+
++data:bytes|ndarray
+
++sampling_rate:float
+
++encoding:str
+
++dimensions:tuple
+}
+
+
+class TOD
+
+class IQData
+
+class AstroEvent
+
+class Spectrum
+
+class CalibrationData
+
+class CalibratedData
+
+class ImageCube
+
+class SkyMap
+
+class SensorData
+
+
+DataProduct *-- Metadata
+
+DataProduct *-- Provenance
+
+DataProduct *-- Payload
+
+
+Payload <|-- RawData
+
+RawData <|-- TOD
+RawData <|-- IQData
+RawData <|-- CalibrationData
+
+Payload <|-- Spectrum
+Payload <|-- CalibratedData
+Payload <|-- ImageCube
+Payload <|-- SkyMap
+Payload <|-- SensorData
+Payload <|-- AstroEvent
+}
+
+
+  package "Workflow" {
+
+  class Workflow <<AggregateRoot>>
+
+  class Pipeline
+  class Step
+
+  Workflow *-- Pipeline
+  Pipeline *-- Step
+
+  }
+
+
+  package "Execution" {
+
+  class Task
+
+  class Scheduler
+
+  class Worker
+
+  Step --> Task : generates
+
+  Scheduler --> Task
+
+  Worker --> Task
+
+  }
+
+package "Shared" {
+  class Context {
+
++science:ScienceContext
+
++execution:ExecutionContext
+
+}
+
+
+class ScienceContext {
+
++observation_id:UUID
+
++session_id:UUID
+
++target_id:UUID
+
++telescope_id:UUID
+
+}
+
+
+class ExecutionContext {
+
++workflow_id:UUID
+
++task_id:UUID
+
++worker_id:UUID
+
++correlation_id:UUID
+
+}
+
+
+Context *-- ScienceContext
+Context *-- ExecutionContext
+
+
+
+}
+
+
+
+
+@endum
 ```
