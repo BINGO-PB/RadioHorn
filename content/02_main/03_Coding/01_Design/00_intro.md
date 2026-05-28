@@ -8,41 +8,177 @@ A ideia central é separar o sistema em domínios ricos, com contratos claros en
 
 ## Escolhas de Design
 
+### Tech Stack
+
+- Modelagem: Pydantic
+- Validação e Configuração: Pydantic, Pydantic.basesettings
+- Configurações: toml
+- messaging: ZMQ
+- connectividade: httpx
+- IO handling: async
+- Task Scheduler: threadpool/futures
+- Data: xarray + Dask (delayed)
+- Persistence: SQLModel + Postgresql
+- Visualização: Panel/Holoviews/Boked
+- Armazenamento: HDF5
+- Dados de ciência: astropy/skyfield/scipy
+- Mapas: healpy
+- Acesso a catálogos: astroquery/tap query/vizier
+
+
+### File Tree
+
+```
+├── 📁 adapters
+│   ├── 📁 catalog
+│   ├── 📁 hardware
+│   │   ├── 📁 callisto
+│   │   ├── 📁 gnuradio
+│   │   ├── 📁 rtlsdr
+│   │   └── 📁 usrp
+│   ├── 📁 import
+│   │   └── 📁 fits
+│   ├── 📁 messaging
+│   │   └── 📁 zmq
+│   │       └── 🐍 event_bus.py
+│   └── 📁 persistence
+│       ├── 📁 hdf5
+│       └── 📁 sql
+├── 📁 application
+│   ├── 📁 handlers
+│   ├── 📁 scheduler
+│   │   ├── 🐍 scheduler.py
+│   │   ├── 🐍 task.py
+│   │   └── 🐍 worker.py
+│   ├── 📁 services
+│   ├── 📁 viewer
+│   │   ├── 🐍 beam_viewer.py
+│   │   ├── 🐍 controlpanel.py
+│   │   ├── 🐍 dashboard.py
+│   │   ├── 🐍 skychart_viewer.py
+│   │   └── 🐍 skymap_viewer.py
+│   └── 📁 workflows
+├── 📁 contracts
+│   ├── 📁 commands
+│   ├── 📁 events
+│   ├── 📁 messaging
+│   │   └── 🐍 envelope.py
+│   └── 📁 queries
+├── 📁 domain
+│   ├── 📁 calibration
+│   │   └── 🐍 models.py
+│   ├── 📁 data_product
+│   │   └── 🐍 models.py
+│   ├── 📁 dataproduct
+│   │   ├── 📁 entities
+│   │   ├── 📁 metadata
+│   │   ├── 📁 payload
+│   │   ├── 📁 provenance
+│   │   └── 📁 sensors
+│   ├── 📁 instrument
+│   │   ├── 📁 backend
+│   │   │   ├── 📁 entities
+│   │   │   ├── 📁 factories
+│   │   │   └── 📁 services
+│   │   ├── 📁 controller
+│   │   ├── 📁 events
+│   │   ├── 📁 factories
+│   │   ├── 📁 frontend
+│   │   │   ├── 📁 entities
+│   │   │   ├── 📁 factories
+│   │   │   └── 📁 services
+│   │   ├── 📁 sensor
+│   │   ├── 📁 value_objects
+│   │   └── 🐍 models.py
+│   ├── 📁 observation
+│   │   ├── 📁 entities
+│   │   ├── 📁 events
+│   │   ├── 📁 services
+│   │   └── 🐍 models.py
+│   ├── 📁 processing
+│   │   └── 🐍 models.py
+│   ├── 📁 shared
+│   │   ├── 📁 context
+│   │   ├── 📁 entities
+│   │   │   └── 🐍 entity.py
+│   │   ├── 📁 events
+│   │   │   └── 🐍 domain_event.py
+│   │   └── 📁 value_objects
+│   │       ├── 🐍 _frequency_range.py
+│   │       ├── 🐍 angular_range.py
+│   │       ├── 🐍 frequency_range.py
+│   │       ├── 🐍 observatory.py
+│   │       └── 🐍 time_range.py
+│   ├── 📁 source
+│   │   ├── 📁 extended_source
+│   │   ├── 📁 local_source
+│   │   ├── 📁 models
+│   │   ├── 📁 radio_source
+│   │   ├── 📁 services
+│   │   └── 🐍 models.py
+│   ├── 📁 visualization
+│   │   └── 🐍 models.py
+│   └── 📁 workflow
+├── 📁 infrastructure
+│   ├── 📁 adapters
+│   │   ├── 🐍 gnuradio_adapter.py
+│   │   ├── 🐍 skyfield_adapter.py
+│   │   └── 🐍 storage_adapters.py
+│   ├── 📁 config
+│   ├── 📁 dependency_injection
+│   ├── 📁 logging
+│   ├── 📁 monitoring
+│   ├── 📁 repositories
+│   │   └── 🐍 data_repository.py
+│   └── 🐍 broker.py
+├── 📁 plugins
+├── 📁 ports
+│   ├── 📁 catalog
+│   ├── 📁 hardware
+│   ├── 📁 messaging
+│   │   └── 🐍 event_bus.py
+│   ├── 📁 repositories
+│   ├── 📁 storage
+│   └── 🐍 adapters.py
+└── 📁 tests
+```
+
 ### 1. Domínio rico e agregados
 
-O domínio agrupa conceitos científicos e instrumentais. Os agregados encapsulam invariantes:
+#### Instrument
 
-- `Radiotelescope` controla feixe, antena e receptor como um agregado coerente.
-- `ObservationSession` representa a sessão de observação, validade temporal e estado do fluxo.
-- `Track` e `Pointing` são objetos de valor do domínio de astrometria.
-- `ObservationData` carrega o produto científico e os metadados associados.
+- `radiotelescope`: é um agregado de `frontend`, `backend` e `controller`.
+  - `frontend` é um agregado de `antenna` e `receiver`.
+    - `antenna` contém um modelo base com informações de `pointing` e de um `beam`.
+      - `pointing` será restrito a um apontamento para telescópio de trânsito, com um par de ângulos `Alt` e `Az`.
+      - `beam` é um modelo de dados que representa as informações de polarização, frequência e dependência angular do padrão de radiação e um modelo auxiliar com propriedades calculadas do feixe.
+        - `beam` é criado via factory, importando arquivo csv, usando uma expressão de feixe analítico ou acessando repositório.
+    - `receiver` é uma lista de componentes ativos ou passivos, simplesmente registrados em modelo base, informações de portas de entrada e portas de saída, cada entrada pode estar ligvada a uma antenna ou desligada e cada saida possui alguma operação com as entradas. Adicionalmente o receptor tem uma indicação de estados com a possível aplicação de ruídos e um `controller` responsável pela operação.
+  - `backend`, no primeiro momento, contém um classe `Spectrometer` que é criada com uma abstract factory para implementar objetos das classes de spectrometros que queremos:
+    - RTLSDRSpectrometer
+    - USRPSpectrometer
+    - CallistoSpectrometer
+    - SKARABSpectrometer
+    - GNURADIOSpectrometer
+    - O foco inicial é da classe `GNURADIOSpectrometer` que recebe parâmetros do dispositivo conectado, um programa (python) e um `controller`
+- `controller`: modelo abstrato de controlador dos instrumentos, implementa métodos star, stop, pause, ccontinue, connect, listen, publish, conforme o caso. Ele abstrai o comportamento se um host, remote host, raspberry ou arduino.
+- `sensors`: comportamento para sensores de hardware, conectados em arduino com streaming dos dados, sensores ambientais e sensores de sistema que representam métricas que se desajam registram dos dispositivos em uso (mem, disk, lan, cpu...)
 
-### 2. Value Objects
+#### Source
 
-Value objects são usados para modelar conceitos imutáveis e validáveis:
+- `radiosource`: representa uma radiofonte pontual, com informaçõees de posição e fluxo.
 
-- `FrequencyRange`
-- `TimeRange`
-- `Location`
-- `BeamProfile`
-- `TargetPosition`
-- `FluxSample`
-- `ObservationMetadata`
+#### Observation
 
-Esses objetos não têm identidade própria, apenas valor e semântica.
+#### Dataproduct
 
-### 3. Bounded Contexts
+#### Calibration
 
-O sistema é dividido em contextos limitados com responsabilidades separadas:
+#### Processing
 
-- `instrument` (instrumento físico, antena, receptor, backend)
-- `source` (fontes astronômicas, satélites, catálogos, dummy sources)
-- `observation` (planejamento, execução, sessão, estado)
-- `processing` (pipeline de dados, filtragem, mascaramento, resample)
-- `calibration` (ganho, bandpass, fluxo absoluto)
-- `data_product` (TOD, produtos de observação, metadados)
-- `visualization` (viewer, mapas, espectro, dashboards)
-- `workflow` (pipeline, tarefas, orquestração)
+#### Workflow
+
+#### Shared
 
 ### 4. Portas e Adapters
 
