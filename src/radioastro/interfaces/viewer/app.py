@@ -11,9 +11,9 @@ def create_app() -> pn.template.FastListTemplate:
     
     planning_tab = PlanningTab()
     
-    # Abas da suíte - no futuro, seu colega pode adicionar as outras abas aqui
+    # Abas da suíte - no futuro, pode adicionar outras abas aqui
     tabs = pn.Tabs(
-        ("📅 Planejamento de Observação", planning_tab.get_layout()),
+        ("Planejamento de Observação", planning_tab.get_layout()),
         # As outras abas (Observação, Real Time, Visualização) serão acopladas aqui futuramente
         dynamic=True
     )
