@@ -1,0 +1,13 @@
+@startuml
+class IntegratebyTime {
+    work()
+        vec_length
+    t_integration
+    n_inputs
+    _start
+    n_int
+    _start
+    n_int
+    __init__()
+}
+@enduml

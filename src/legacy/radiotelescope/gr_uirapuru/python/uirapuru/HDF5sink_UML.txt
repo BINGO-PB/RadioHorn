@@ -1,0 +1,32 @@
+@startuml
+class HDF5sink {
+    reset_data()
+    set_source()
+    dump()
+    dump_Thread()
+    work()
+    stop()
+        __t0
+    datatype
+    vec_length
+    freq
+    sample_rate
+    n_inputs
+    modes
+    config
+    sources
+    Frequencies
+    hdf5
+    n_beams
+    Start
+    buffer
+    executor
+    cycle
+    _start
+    Timestamps
+    Integration
+    Timestamps
+    Integration
+    __init__()
+}
+@enduml
