@@ -1,0 +1,287 @@
+@startuml
+package "Core Domains" {
+
+    package "Instrument" {
+      class RadioTelescope
+      package "Frontend" {
+          package "Antenna" {
+            class Antenna
+            class Beam
+Antenna o-- Beam
+          }
+          package "Receiver" {
+            class Receiver
+            class Components
+            class Inputs
+            class Outputs
+            class StateMachine
+            class NoiseInjection
+Receiver *-- Components
+Receiver *-- Inputs
+Receiver *-- Outputs
+NoiseInjection --> StateMachine
+Receiver --> StateMachine
+          }
+Frontend o-- Receiver
+Frontend o-- Antenna
+        }
+      package "Backend" {
+        class Spectrometer
+        class RTLSDRSpectrometer
+        class USRPSpectrometer
+        class CallistoSpectrometer
+        class SKARABSpectrometer
+        class GNURADIOSpectrometer
+Spectrometer <|.. RTLSDRSpectrometer
+Spectrometer <|.. USRPSpectrometer
+Spectrometer <|.. CallistoSpectrometer
+Spectrometer <|.. SKARABSpectrometer
+Spectrometer <|.. GNURADIOSpectrometer
+      }
+Backend o-- Spectrometer
+      package "Sensor" {
+        class HWSensor
+        class EnvironmentSensor
+        class SystemSensor
+Sensor <|.. HWSensor
+Sensor <|.. EnvironmentSensor
+Sensor <|.. SystemSensor
+
+      }
+
+      class Controller
+Backend --> Controller
+Frontend--> Controller
+"Sensor" --> Controller
+RadioTelescope o-- Frontend
+RadioTelescope o-- Backend
+    }
+
+  package "Source" {
+    abstract class Source {
+
+    +position()
+    +flux()
+    }
+
+
+    class LocalSource
+
+    class RadioSource
+
+    class ExtendedSource
+
+    class Sun
+    class Moon
+    class Planet
+    class EarthSatellite
+    class CatalogSource
+class DummySource
+
+class FluxModel
+
+    Source <|-- LocalSource
+    Source <|-- RadioSource
+    Source <|-- ExtendedSource
+
+    LocalSource <|-- Sun
+    LocalSource <|-- Moon
+    LocalSource <|-- Planet
+    LocalSource <|-- EarthSatellite
+
+    RadioSource <|-- CatalogSource
+  }
+
+
+  package "Observation" {
+
+  class Observation <<AggregateRoot>>
+
+  class ObservationPlanning
+  class ObservationSession
+  class ObservationSimulation
+  class Target
+  class Track
+class Flux
+
+  Observation *-- ObservationPlanning
+  Observation *-- ObservationSession
+  Observation *-- Track
+Observation *-- Flux
+  Observation --> Source
+
+  }
+
+
+
+package "DataProduct" {
+
+abstract class DataProduct <<AggregateRoot>> {
+
++id:UUID
+
++metadata:Metadata
+
++provenance:Provenance
+
+}
+
+
+class Metadata {
+
++observation_id:UUID
+
++instrument_id:UUID
+
++frequency_range:FrequencyRange
+
++time_range:TimeRange
+
++tags:list[str]
+
+}
+
+
+class Provenance {
+
++created_at:datetime
+
++software_version:str
+
++processing_steps:list[str]
+
+}
+
+
+abstract class Payload
+
+
+class RawData {
+
++data:bytes|ndarray
+
++sampling_rate:float
+
++encoding:str
+
++dimensions:tuple
+}
+
+
+class TOD
+
+class IQData
+
+class AstroEvent
+
+class Spectrum
+
+class CalibrationData
+
+class CalibratedData
+
+class ImageCube
+
+class SkyMap
+
+class SensorData
+
+
+DataProduct *-- Metadata
+
+DataProduct *-- Provenance
+
+DataProduct *-- Payload
+
+
+Payload <|-- RawData
+
+RawData <|-- TOD
+RawData <|-- IQData
+RawData <|-- CalibrationData
+
+Payload <|-- Spectrum
+Payload <|-- CalibratedData
+Payload <|-- ImageCube
+Payload <|-- SkyMap
+Payload <|-- SensorData
+Payload <|-- AstroEvent
+}
+
+
+  package "Workflow" {
+
+  class Workflow <<AggregateRoot>>
+
+  class Pipeline
+  class Step
+
+  Workflow *-- Pipeline
+  Pipeline *-- Step
+
+  }
+
+
+  package "Execution" {
+
+  class Task
+
+  class Scheduler
+
+  class Worker
+
+  Step --> Task : generates
+
+  Scheduler --> Task
+
+  Worker --> Task
+
+  }
+
+package "Shared" {
+  class Context {
+
++science:ScienceContext
+
++execution:ExecutionContext
+
+}
+
+
+class ScienceContext {
+
++observation_id:UUID
+
++session_id:UUID
+
++target_id:UUID
+
++telescope_id:UUID
+
+}
+
+
+class ExecutionContext {
+
++workflow_id:UUID
+
++task_id:UUID
+
++worker_id:UUID
+
++correlation_id:UUID
+
+}
+
+
+Context *-- ScienceContext
+Context *-- ExecutionContext
+
+
+
+}
+
+
+
+
+@endum

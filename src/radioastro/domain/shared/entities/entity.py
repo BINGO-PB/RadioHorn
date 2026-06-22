@@ -1,12 +1,7 @@
-"""Entidades de domínio compartilhadas."""
+from uuid import UUID, uuid4
 
-from __future__ import annotations
-
-from dataclasses import dataclass
+from pydantic import BaseModel, Field
 
 
-@dataclass(frozen=True)
-class Entity:
-    """Entidade básica do domínio com identificador estável."""
-
-    id: str
+class Entity(BaseModel):
+    id: UUID = Field(default_factory=uuid4)

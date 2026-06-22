@@ -1,0 +1,46 @@
+id: uirapuru_IntegratebyTime
+label: IntegratebyTime
+category: '[uirapuru]'
+
+templates:
+  imports: from gnuradio import uirapuru
+  make: uirapuru.IntegratebyTime(${vec_length}, ${t_integration}, ${n_inputs}) 
+
+parameters:
+- id: vec_length
+  label: vec_length
+  dtype: int
+- id: t_integration
+  label: Integration Time [s]
+  dtype: float
+- id: n_inputs
+  label: n_inputs
+  dtype: int
+  default: '1'
+
+inputs:
+- label: in
+  domain: stream
+  dtype: ${intype}
+  multiplicity: ${n_inputs}
+  vlen: ${vec_length}
+
+outputs:
+- label: out
+  domain: stream
+  dtype: float
+  multiplicity: ${n_inputs}
+  vlen: ${vec_length}
+- label: n_int
+  domain: stream
+  dtype: int
+  multiplicity: 1
+  vlen: 1
+- label: t_int 
+  domain: stream
+  dtype: float
+  multiplicity: 1
+  vlen: 1
+
+
+file_format: 1
