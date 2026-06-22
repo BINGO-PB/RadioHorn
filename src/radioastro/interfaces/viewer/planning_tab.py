@@ -24,43 +24,43 @@ class PlanningTab:
         
         # 1. Componentes de Entrada (Widgets)
         self.observer_input = pn.widgets.TextInput(
-            name="👤 Observador", value="Raphael Ramos", placeholder="Seu nome"
+            name="Observador", value="Raphael Ramos", placeholder="Seu nome"
         )
         self.antenna_input = pn.widgets.TextInput(
-            name="📡 Antena/Corneta", value="Minihorn-01", placeholder="ID do hardware"
+            name="Antena/Corneta", value="Minihorn-01", placeholder="ID do hardware"
         )
         self.target_select = pn.widgets.Select(
-            name="🌌 Alvo Astronômico",
+            name="Alvo Astronômico",
             options=["Sun", "Moon", "Galactic Center", "Custom RA/Dec"],
             value="Sun"
         )
         self.custom_coords = pn.widgets.TextInput(
-            name="📍 Coordenadas Customizadas (RA:graus, DEC:graus)",
+            name="Coordenadas Customizadas (RA:graus, DEC:graus)",
             value="ra:266.40, dec:-28.93",
             visible=False
         )
         
-        self.lat_input = pn.widgets.FloatInput(name="🌐 Latitude (graus)", value=-7.23)
-        self.lon_input = pn.widgets.FloatInput(name="🌐 Longitude (graus)", value=-35.88)
-        self.el_input = pn.widgets.FloatInput(name="⛰️ Altitude (m)", value=550.0)
+        self.lat_input = pn.widgets.FloatInput(name="Latitude (graus)", value=-7.23)
+        self.lon_input = pn.widgets.FloatInput(name="Longitude (graus)", value=-35.88)
+        self.el_input = pn.widgets.FloatInput(name="Altitude (m)", value=550.0)
         
         # Datas e Horas (fuso de Brasília por padrão)
         local_tz = pytz.timezone("America/Recife")
         now_local = datetime.now(local_tz)
         self.start_date_picker = pn.widgets.DatetimePicker(
-            name="📅 Data/Hora de Início", value=now_local
+            name="Data/Hora de Início", value=now_local
         )
         self.end_date_picker = pn.widgets.DatetimePicker(
-            name="📅 Data/Hora de Fim", value=now_local + timedelta(hours=4)
+            name="Data/Hora de Fim", value=now_local + timedelta(hours=4)
         )
         self.interval_select = pn.widgets.Select(
-            name="⏱️ Intervalo de Amostragem",
+            name="Intervalo de Amostragem",
             options={"5 minutos": 5, "15 minutos": 15, "30 minutos": 30, "1 hora": 60},
             value=15
         )
         
         self.calculate_btn = pn.widgets.Button(
-            name="⚡ Calcular Visibilidade", button_type="primary"
+            name="Calcular Visibilidade", button_type="primary"
         )
         
         # Configurar interatividade de visibilidade para coordenadas customizadas
@@ -86,7 +86,7 @@ class PlanningTab:
             callback=self._export_plan_yaml,
             filename="observation_plan.yaml",
             button_type="success",
-            label="💾 Exportar Plano de Observação (YAML)",
+            label="Exportar Plano de Observação (YAML)",
             disabled=True
         )
         
@@ -195,16 +195,17 @@ class PlanningTab:
             self.interval_select,
             self.calculate_btn,
             self.export_btn,
-            title="⚙️ Parâmetros de Entrada",
+            title="Parâmetros de Entrada",
             header_background="#2c3e50",
             header_color="white",
-            collapsible=False
+            collapsible=False,
+            width=320
         )
         
         main_content = pn.Column(
-            pn.pane.Markdown("# 📡 Planejador Científico da Corneta"),
+            pn.pane.Markdown("# Planejador Científico da Corneta"),
             pn.Row(self.plot_elevation_pane, self.plot_sky_pane),
-            pn.pane.Markdown("### 📊 Tabela de Posições Calculadas"),
+            pn.pane.Markdown("### Tabela de Posições Calculadas"),
             self.data_table,
             sizing_mode="stretch_width"
         )
