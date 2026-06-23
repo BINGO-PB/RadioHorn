@@ -108,6 +108,7 @@ class PlanningTab:
         """Exibe/Oculta campo de coordenadas se 'Custom RA/Dec' for selecionado."""
         self.custom_coords.visible = (event.new == "Custom RA/Dec")
 
+    
     def _converter_para_utc(self, dt) -> Time:
         #Se vier string, converte para datetime
         if isinstance(dt, str):
