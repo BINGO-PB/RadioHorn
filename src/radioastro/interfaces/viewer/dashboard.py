@@ -314,21 +314,20 @@ class Dashboard:
         self.freq_profile_stream.send((self.freqs, freq_profile))
         self.time_profile_stream.send((self.time_stamps, time_profile))
 
-    def get_layout(self) -> pn.Row:
+    def get_layout(self) -> pn.Column:
         """Monta o layout da aba de Gráficos em Tempo Real."""
-        sidebar = pn.Card(
-            self.btn_toggle_stream,
-            pn.layout.Divider(),
-            self.window_slider,
-            self.stat_select,
-            self.cmap_select,
-            self.rfi_toggle,
-            pn.layout.Divider(),
-            self.btn_limpar,
-            title="Painel de Controle",
+        # Painel de controle horizontal no topo
+        control_panel = pn.Card(
+            pn.Row(
+                pn.Column(self.btn_toggle_stream, self.btn_limpar, sizing_mode="stretch_width"),
+                pn.Column(self.window_slider, self.stat_select, sizing_mode="stretch_width"),
+                pn.Column(self.cmap_select, self.rfi_toggle, sizing_mode="stretch_width"),
+                sizing_mode="stretch_width"
+            ),
+            title="Controles de Visualização",
             header_color="#f8fafc",
-            collapsible=False,
-            width=320
+            collapsible=True,
+            sizing_mode="stretch_width"
         )
 
         waterfall_row = pn.Row(
@@ -337,7 +336,8 @@ class Dashboard:
             sizing_mode="stretch_width"
         )
 
-        main_content = pn.Column(
+        layout = pn.Column(
+            control_panel,
             self.plot_spectrum,
             pn.layout.Divider(),
             self.plot_freq_profile,
@@ -345,4 +345,4 @@ class Dashboard:
             sizing_mode="stretch_width"
         )
 
-        return pn.Row(sidebar, main_content, sizing_mode="stretch_width")
+        return layout
