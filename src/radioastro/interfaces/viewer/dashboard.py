@@ -9,6 +9,7 @@ from datetime import datetime
 import numpy as np
 import panel as pn
 import holoviews as hv
+from radioastro.interfaces.viewer.design_system import apply_plot_theme
 
 pn.extension(notifications=True)
 hv.extension("bokeh")
@@ -143,7 +144,7 @@ class Dashboard:
                 color="lightskyblue", alpha=0.4, line_width=1
             )
             curve_avg = hv.Curve((freqs, avg), "Frequência (MHz)", "Potência (dB)", label="Integrado").opts(
-                color="#00a8cc", line_width=2.5
+                color="#06b6d4", line_width=2.5
             )
             return (curve_live * curve_avg).opts(
                 title="Espectro de Potência (Linha de Hidrogênio HI)",
@@ -152,7 +153,8 @@ class Dashboard:
                 height=300,
                 ylim=(-75, -20),
                 gridstyle={"grid_line_color": "#ececec"},
-                show_grid=True
+                show_grid=True,
+                hooks=[apply_plot_theme]
             )
 
         self.plot_spectrum = hv.DynamicMap(make_spectrum, streams=[self.spectrum_stream])
@@ -169,7 +171,8 @@ class Dashboard:
                 height=350,
                 title="Cachoeira (Waterfall) ao Vivo",
                 clim=(-70, -35),
-                xlim=(freqs[0], freqs[-1])
+                xlim=(freqs[0], freqs[-1]),
+                hooks=[apply_plot_theme]
             )
 
         self.plot_waterfall = hv.DynamicMap(make_waterfall, streams=[self.waterfall_stream])
@@ -185,7 +188,8 @@ class Dashboard:
                 yaxis=None,
                 xaxis=None,
                 title="Perfil Espectral Médio",
-                ylim=(-75, -20)
+                ylim=(-75, -20),
+                hooks=[apply_plot_theme]
             )
 
         self.plot_freq_profile = hv.DynamicMap(make_freq_profile, streams=[self.freq_profile_stream])
@@ -202,7 +206,8 @@ class Dashboard:
                 xaxis=None,
                 yaxis=None,
                 title="Média Temporal",
-                xlim=(-70, -35)
+                xlim=(-70, -35),
+                hooks=[apply_plot_theme]
             )
 
         self.plot_time_profile = hv.DynamicMap(make_time_profile, streams=[self.time_profile_stream])
@@ -321,8 +326,6 @@ class Dashboard:
             pn.layout.Divider(),
             self.btn_limpar,
             title="Painel de Controle",
-            header_background="#2c3e50",
-            header_color="white",
             collapsible=False,
             width=320
         )

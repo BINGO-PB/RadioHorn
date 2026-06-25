@@ -10,6 +10,7 @@ import yaml
 import pytz
 
 from radioastro.infrastructure.adapters.skyfield_adapter import SkyfieldProvider
+from radioastro.interfaces.viewer.design_system import apply_plot_theme
 
 # Inicializar extensões
 pn.extension(sizing_mode="stretch_width")
@@ -68,11 +69,11 @@ class PlanningTab:
         
         # 2. Componentes de Saída (Plots e Tabelas)
         self.plot_elevation_pane = pn.pane.HoloViews(
-            hv.Curve([]).opts(title="Aguardando cálculo...", height=350, responsive=True),
+            hv.Curve([]).opts(title="Aguardando cálculo...", height=350, responsive=True, hooks=[apply_plot_theme]),
             sizing_mode="stretch_width"
         )
         self.plot_sky_pane = pn.pane.HoloViews(
-            hv.Scatter([]).opts(title="Aguardando cálculo...", height=350, responsive=True),
+            hv.Scatter([]).opts(title="Aguardando cálculo...", height=350, responsive=True, hooks=[apply_plot_theme]),
             sizing_mode="stretch_width"
         )
         self.data_table = pn.widgets.DataFrame(
@@ -124,17 +125,17 @@ class PlanningTab:
             
             # 1. Plot de Elevação vs Tempo
             curve = hv.Curve(df, kdims="dt", vdims="altitude_deg", label="Alvo").opts(
-                color="#00a8cc", line_width=3, title="Elevação do Alvo ao Longo do Tempo",
-                xlabel="Hora (UTC)", ylabel="Elevação (graus)", height=350, responsive=True
+                color="#06b6d4", line_width=3, title="Elevação do Alvo ao Longo do Tempo",
+                xlabel="Hora (UTC)", ylabel="Elevação (graus)", height=350, responsive=True, hooks=[apply_plot_theme]
             )
-            horizon = hv.HLine(20.0).opts(color="red", line_dash="dashed", line_width=1.5, label="Limite Horizon (20°)")
+            horizon = hv.HLine(20.0).opts(color="red", line_dash="dashed", line_width=1.5, label="Limite Horizon (20°)", hooks=[apply_plot_theme])
             self.plot_elevation_pane.object = curve * horizon
             
             # 2. Plot de Trajetória no Céu (Azimute vs Elevação)
             scatter = hv.Scatter(df, kdims="azimuth_deg", vdims="altitude_deg", label="Posição").opts(
                 color="#ffa41b", size=8, title="Trajetória no Céu (Az vs Alt)",
                 xlabel="Azimute (graus)", ylabel="Elevação (graus)", xlim=(0, 360), ylim=(0, 90),
-                height=350, responsive=True
+                height=350, responsive=True, hooks=[apply_plot_theme]
             )
             self.plot_sky_pane.object = scatter
             
@@ -196,8 +197,6 @@ class PlanningTab:
             self.calculate_btn,
             self.export_btn,
             title="Parâmetros de Entrada",
-            header_background="#2c3e50",
-            header_color="white",
             collapsible=False,
             width=320
         )

@@ -13,6 +13,7 @@ from astropy.time import Time
 
 pn.extension(notifications=True)
 hv.extension("bokeh")
+from radioastro.interfaces.viewer.design_system import apply_plot_theme
 
 
 def load_toml_config(filepath: str) -> dict:
@@ -205,8 +206,8 @@ class SkyMapViewer:
                 xlabel="Longitude Galáctica l (graus)",
                 ylabel="Latitude Galáctica b (graus)",
                 show_grid=True,
-                gridstyle={"grid_line_color": "#444444"},
-                background_fill_color="#1e1e1e"
+                gridstyle={"grid_line_color": "#334155"},
+                hooks=[apply_plot_theme]
             )
 
         self.plot_map = hv.DynamicMap(make_map, streams=[self.map_stream])
@@ -360,8 +361,6 @@ class SkyMapViewer:
             pn.layout.Divider(),
             self.coord_display,
             title="Parâmetros de Apontamento",
-            header_background="#2c3e50",
-            header_color="white",
             collapsible=False,
             width=320
         )

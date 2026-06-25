@@ -1,0 +1,184 @@
+"""Sistema de design centralizado (CSS e Temas Bokeh/HoloViews)."""
+
+from __future__ import annotations
+
+# CSS Global injetável para customização estética avançada
+RAW_CSS = """
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+/* Aplicar fonte Inter globalmente */
+body, .bk-root, .bk-root input, .bk-root select, .bk-root textarea, .bk-root button {
+    font-family: 'Inter', sans-serif !important;
+}
+
+/* Customização dos painéis e cards do Panel */
+.bk-card {
+    background-color: #1e293b !important; /* Slate 800 */
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    border-radius: 12px !important;
+    box-shadow: 0 4px 15px -3px rgba(0, 0, 0, 0.25) !important;
+    overflow: hidden !important;
+    margin-bottom: 16px !important;
+    transition: box-shadow 0.3s ease !important;
+}
+
+.bk-card:hover {
+    box-shadow: 0 10px 20px -5px rgba(0, 0, 0, 0.35) !important;
+}
+
+.bk-card-header {
+    background-color: #1e293b !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+    padding: 12px 16px !important;
+    font-weight: 600 !important;
+    font-size: 14px !important;
+    color: #f8fafc !important; /* Slate 50 */
+}
+
+/* Customização dos widgets de entrada */
+.bk-input {
+    background-color: #0f172a !important; /* Slate 900 */
+    color: #f8fafc !important;
+    border: 1px solid #334155 !important; /* Slate 700 */
+    border-radius: 8px !important;
+    padding: 8px 12px !important;
+    font-size: 13px !important;
+    transition: all 0.2s ease !important;
+}
+
+.bk-input:focus {
+    border-color: #06b6d4 !important; /* Cyan 500 */
+    box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.25) !important;
+}
+
+/* Botões do Bokeh/Panel */
+.bk-btn {
+    border-radius: 8px !important;
+    font-weight: 600 !important;
+    font-size: 13px !important;
+    transition: all 0.2s ease-in-out !important;
+    padding: 8px 16px !important;
+}
+
+.bk-btn-success {
+    background-color: #10b981 !important; /* Emerald 500 */
+    border-color: #10b981 !important;
+}
+.bk-btn-success:hover {
+    background-color: #059669 !important;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.2) !important;
+}
+
+.bk-btn-danger {
+    background-color: #ef4444 !important; /* Red 500 */
+    border-color: #ef4444 !important;
+}
+.bk-btn-danger:hover {
+    background-color: #dc2626 !important;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(239, 68, 68, 0.2) !important;
+}
+
+.bk-btn-primary {
+    background-color: #06b6d4 !important; /* Cyan 500 */
+    border-color: #06b6d4 !important;
+}
+.bk-btn-primary:hover {
+    background-color: #0891b2 !important;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(6, 182, 212, 0.2) !important;
+}
+
+.bk-btn-light {
+    background-color: #334155 !important; /* Slate 700 */
+    border-color: #475569 !important;
+    color: #f8fafc !important;
+}
+.bk-btn-light:hover {
+    background-color: #475569 !important;
+    transform: translateY(-1px);
+}
+
+/* Customização de Sliders */
+.noUi-connect {
+    background: #06b6d4 !important; /* Cyan 500 */
+}
+.noUi-handle {
+    background: #f8fafc !important;
+    border: 1px solid #06b6d4 !important;
+    border-radius: 50% !important;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1) !important;
+}
+
+/* Abas */
+.bk-tabs-header .bk-tab {
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    padding: 10px 16px !important;
+    border-bottom: 2px solid transparent !important;
+    transition: all 0.2s ease !important;
+}
+.bk-tabs-header .bk-tab.bk-active {
+    color: #06b6d4 !important;
+    border-bottom: 2px solid #06b6d4 !important;
+}
+
+/* Barra de rolagem elegante */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+::-webkit-scrollbar-track {
+    background: #0f172a;
+}
+::-webkit-scrollbar-thumb {
+    background: #334155;
+    border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: #475569;
+}
+"""
+
+
+def apply_plot_theme(plot, element) -> None:
+    """Hook do HoloViews para aplicar o tema Slate Dark nas figuras do Bokeh."""
+    fig = plot.state
+    
+    # Cores de Fundo
+    fig.background_fill_color = "#1e293b" # Slate 800
+    fig.border_fill_color = "#0f172a"     # Slate 900 (funde com o fundo da página)
+    fig.outline_line_color = "rgba(255, 255, 255, 0.08)"
+    
+    # Linhas de Grade
+    for grid in fig.grid:
+        grid.grid_line_color = "#334155" # Slate 700
+        grid.grid_line_alpha = 0.35
+        
+    # Eixos e Rótulos
+    for axis in fig.axis:
+        axis.axis_label_text_font = "Inter"
+        axis.axis_label_text_color = "#94a3b8" # Slate 400
+        axis.axis_label_text_font_style = "normal"
+        
+        axis.major_label_text_font = "Inter"
+        axis.major_label_text_color = "#64748b" # Slate 500
+        axis.major_label_text_font_size = "9pt"
+        
+        axis.major_tick_line_color = "#334155"
+        axis.minor_tick_line_color = None
+        
+    # Título do Gráfico
+    if fig.title:
+        fig.title.text_font = "Inter"
+        fig.title.text_color = "#f8fafc" # Slate 50
+        fig.title.text_font_style = "bold"
+        fig.title.text_font_size = "11pt"
+        
+    # Legenda (se houver)
+    for legend in fig.legend:
+        legend.background_fill_color = "#1e293b"
+        legend.border_line_color = "rgba(255, 255, 255, 0.08)"
+        legend.label_text_font = "Inter"
+        legend.label_text_color = "#cbd5e1" # Slate 300
