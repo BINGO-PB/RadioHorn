@@ -201,7 +201,7 @@ class Dashboard:
             return hv.Curve((profile, times), "Intensidade Média (dB)", "Tempo (s)").opts(
                 color="#e74c3c",
                 line_width=1.5,
-                width=110,
+                width=180,
                 height=350,
                 xaxis=None,
                 yaxis=None,

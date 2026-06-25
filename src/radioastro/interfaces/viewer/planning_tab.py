@@ -202,7 +202,8 @@ class PlanningTab:
         )
         
         main_content = pn.Column(
-            pn.Row(self.plot_elevation_pane, self.plot_sky_pane),
+            self.plot_elevation_pane,
+            self.plot_sky_pane,
             pn.pane.Markdown("### Tabela de Posições Calculadas"),
             self.data_table,
             sizing_mode="stretch_width"
