@@ -201,7 +201,7 @@ class Dashboard:
             return hv.Curve((profile, times), "Intensidade Média (dB)", "Tempo (s)").opts(
                 color="#e74c3c",
                 line_width=1.5,
-                width=180,
+                width=110,
                 height=350,
                 xaxis=None,
                 yaxis=None,
@@ -326,6 +326,7 @@ class Dashboard:
             pn.layout.Divider(),
             self.btn_limpar,
             title="Painel de Controle",
+            header_color="#f8fafc",
             collapsible=False,
             width=320
         )

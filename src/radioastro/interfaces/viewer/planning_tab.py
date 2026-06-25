@@ -197,6 +197,7 @@ class PlanningTab:
             self.calculate_btn,
             self.export_btn,
             title="Parâmetros de Entrada",
+            header_color="#f8fafc",
             collapsible=False,
             width=320
         )

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 # CSS Global injetável para customização estética avançada
 RAW_CSS = """
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
 
-/* Aplicar fonte Inter e cor clara globalmente */
+/* Aplicar fonte Plus Jakarta Sans e cor clara globalmente */
 body, .bk-root, .bk-root label, .bk-root span, .bk-root .bk-slider-title, .bk-root .bk-slider-value, .bk-root .bk-label {
-    font-family: 'Inter', sans-serif !important;
+    font-family: 'Plus Jakarta Sans', sans-serif !important;
     color: #cbd5e1 !important;
 }
 
@@ -159,11 +159,11 @@ def apply_plot_theme(plot, element) -> None:
         
     # Eixos e Rótulos
     for axis in fig.axis:
-        axis.axis_label_text_font = "Inter"
+        axis.axis_label_text_font = "Plus Jakarta Sans"
         axis.axis_label_text_color = "#cbd5e1" # Slate 300 (mais contraste)
         axis.axis_label_text_font_style = "normal"
         
-        axis.major_label_text_font = "Inter"
+        axis.major_label_text_font = "Plus Jakarta Sans"
         axis.major_label_text_color = "#94a3b8" # Slate 400 (mais contraste)
         axis.major_label_text_font_size = "9pt"
         
@@ -172,7 +172,7 @@ def apply_plot_theme(plot, element) -> None:
         
     # Título do Gráfico
     if fig.title:
-        fig.title.text_font = "Inter"
+        fig.title.text_font = "Plus Jakarta Sans"
         fig.title.text_color = "#f8fafc" # Slate 50
         fig.title.text_font_style = "bold"
         fig.title.text_font_size = "11pt"
@@ -181,5 +181,5 @@ def apply_plot_theme(plot, element) -> None:
     for legend in fig.legend:
         legend.background_fill_color = "#0f172a"
         legend.border_line_color = "rgba(255, 255, 255, 0.06)"
-        legend.label_text_font = "Inter"
+        legend.label_text_font = "Plus Jakarta Sans"
         legend.label_text_color = "#cbd5e1" # Slate 300

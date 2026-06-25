@@ -7,7 +7,7 @@ from radioastro.interfaces.viewer.skymap_viewer import SkyMapViewer
 from radioastro.interfaces.viewer.design_system import RAW_CSS
 
 def create_app() -> pn.Template:
-    pn.extension(notifications=True, raw_css=[RAW_CSS])
+    pn.extension(notifications=True, raw_css=[RAW_CSS], theme='dark')
     
     # Carregar o arquivo de template HTML
     template_dir = os.path.dirname(os.path.abspath(__file__))

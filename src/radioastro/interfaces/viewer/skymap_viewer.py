@@ -361,6 +361,7 @@ class SkyMapViewer:
             pn.layout.Divider(),
             self.coord_display,
             title="Parâmetros de Apontamento",
+            header_color="#f8fafc",
             collapsible=False,
             width=320
         )

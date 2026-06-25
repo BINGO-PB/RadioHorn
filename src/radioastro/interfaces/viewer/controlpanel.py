@@ -275,6 +275,7 @@ class ControlPanel:
             pn.layout.Divider(),
             self.btn_salvar_config,
             title="Parâmetros de Aquisição",
+            header_color="#f8fafc",
             collapsible=False,
             width=320
         )
@@ -285,6 +286,7 @@ class ControlPanel:
                     self.hardware_status,
                     self.btn_checar,
                     title="Status do Hardware",
+                    header_color="#f8fafc",
                     collapsible=False,
                     width=320
                 ),
@@ -292,6 +294,7 @@ class ControlPanel:
                     self.obs_status,
                     pn.Row(self.btn_iniciar, self.btn_parar),
                     title="Status da Observação",
+                    header_color="#f8fafc",
                     collapsible=False,
                     width=320
                 )
@@ -303,6 +306,7 @@ class ControlPanel:
                     "*(Aguardando o início da observação para renderizar os gráficos de Espectro e Waterfall...)*"
                 ),
                 title="Espectro e Cachoeira",
+                header_color="#f8fafc",
                 collapsible=False,
                 sizing_mode="stretch_width"
             ),
