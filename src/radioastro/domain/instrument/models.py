@@ -1,11 +1,11 @@
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 import astropy.units as u
 from radioastro.domain.shared.value_objects.frequency_range import FrequencyRange
-
 
 class Antenna(BaseModel):
     """Modelo do instrumento de observação."""
 
+    model_config = ConfigDict(arbitrary_types_allowed=True)
     name:        str
     freq_range:  FrequencyRange    # faixa de frequência suportada
     sample_rate: float             # Hz (Quantas amostras de tensão por segundo/minuto registrar)
@@ -20,11 +20,11 @@ class Antenna(BaseModel):
             raise ValueError("Deve ser positivo")
         return v
 
+
     class Config:
         arbitrary_types_allowed = True
 
-
-# Configuração padrão do Minihorn a verificacao mais rapida
+# Configuração padrão do Minihorn
 MINIHORN = Antenna(
     name        = "Minihorn-01",
     freq_range  = FrequencyRange.from_floats(1415.0, 1425.0, unit=u.MHz),

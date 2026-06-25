@@ -59,10 +59,17 @@ class SkyfieldProvider:
 
             track.append({
                 "timestamp":          t.utc_iso(),
+<<<<<<< HEAD
                 "altitude_deg":       alt.degrees,
                 "azimuth_deg":        az.degrees,
                 "sun_separation_deg": sun_sep,
                 "is_observable":      alt.degrees >= 20.0
+=======
+                "altitude_deg":       float(alt.degrees),
+                "azimuth_deg":        float(az.degrees),
+                "sun_separation_deg": float(sun_sep) if sun_sep is not None else None,
+                "is_observable":      bool(alt.degrees >= 20.0)
+>>>>>>> feat/frontend-planning
             })
 
         return track

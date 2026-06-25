@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Union, Optional
 
 # Lightweight imports used immediately
 import astropy.units as u
@@ -92,7 +92,7 @@ def _lazy_import_pandas():
     return _LAZY_IMPORTS_CACHE["pandas"]
 
 
-AngleInput = str | tuple | list | float | int | u.Quantity | Angle
+AngleInput = Union[str, tuple, list, float, int, u.Quantity, Angle]
 
 
 def parse_angle(value: AngleInput, default_unit=u.deg) -> Angle:
@@ -101,9 +101,9 @@ def parse_angle(value: AngleInput, default_unit=u.deg) -> Angle:
         return value
     if isinstance(value, u.Quantity):
         return Angle(value)
-    if isinstance(value, int | float):
+    if isinstance(value, (int, float)):
         return Angle(value, unit=default_unit)
-    if isinstance(value, tuple | list):
+    if isinstance(value, (tuple, list)):
         # accepts (deg, min, sec) or (deg, min) or (deg,)
         sign = -1 if value[0] < 0 else 1
         abs_values = [abs(v) for v in value]
@@ -132,7 +132,7 @@ class Observatory(BaseModel):
 
     lat: AngleInput
     lon: AngleInput
-    height: float | u.Quantity | None = 0.0  # meters
+    height: Optional[Union[float, u.Quantity]] = 0.0  # meters
 
     @field_validator("lat")
     @classmethod

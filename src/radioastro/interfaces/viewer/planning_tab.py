@@ -259,7 +259,8 @@ class PlanningTab:
             title="⚙️ Parâmetros de Entrada",
             header_background="#2c3e50",
             header_color="white",
-            collapsible=False
+            collapsible=False,
+            width=320
         )
         
         main_content = pn.Column(
