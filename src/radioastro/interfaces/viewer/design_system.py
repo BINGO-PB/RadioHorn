@@ -6,9 +6,10 @@ from __future__ import annotations
 RAW_CSS = """
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
 
-/* Aplicar fonte Inter globalmente */
-body, .bk-root, .bk-root input, .bk-root select, .bk-root textarea, .bk-root button {
+/* Aplicar fonte Inter e cor clara globalmente */
+body, .bk-root, .bk-root label, .bk-root span, .bk-root .bk-slider-title, .bk-root .bk-slider-value, .bk-root .bk-label {
     font-family: 'Inter', sans-serif !important;
+    color: #cbd5e1 !important;
 }
 
 /* Customização dos painéis e cards do Panel */
@@ -159,11 +160,11 @@ def apply_plot_theme(plot, element) -> None:
     # Eixos e Rótulos
     for axis in fig.axis:
         axis.axis_label_text_font = "Inter"
-        axis.axis_label_text_color = "#94a3b8" # Slate 400
+        axis.axis_label_text_color = "#cbd5e1" # Slate 300 (mais contraste)
         axis.axis_label_text_font_style = "normal"
         
         axis.major_label_text_font = "Inter"
-        axis.major_label_text_color = "#475569" # Slate 600
+        axis.major_label_text_color = "#94a3b8" # Slate 400 (mais contraste)
         axis.major_label_text_font_size = "9pt"
         
         axis.major_tick_line_color = "#1e293b"
