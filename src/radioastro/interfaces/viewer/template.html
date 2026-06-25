@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+
+{% block preamble %}
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+  /* Forçar fundo escuro global e fontes do sistema */
+  body {
+    background-color: #080c14 !important;
+    font-family: 'Inter', sans-serif !important;
+  }
+  
+  /* Sobrescrever alguns elementos do Bokeh para mesclar com o tema escuro */
+  .bk-root {
+    color: #cbd5e1 !important;
+  }
+  
+  /* Customização de scrollbars */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #080c14;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #1e293b;
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #334155;
+  }
+</style>
+{% endblock %}
+
+{% block contents %}
+<div class="flex h-screen w-screen overflow-hidden bg-[#080c14] text-slate-100">
+  
+  <!-- Sidebar -->
+  <aside class="w-72 bg-[#0d1321] border-r border-[#1a2333] flex flex-col justify-between shrink-0">
+    <div>
+      <!-- Header / Logo -->
+      <div class="flex items-center gap-3 px-6 py-5 border-b border-[#1a2333]">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-cyan-500 to-violet-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+          <i class="fa-solid fa-satellite-dish text-white text-sm"></i>
+        </div>
+        <div>
+          <span class="font-bold text-base text-slate-100 tracking-wider block">RadioHorn Suite</span>
+          <span class="text-[9px] text-cyan-400 font-mono tracking-widest uppercase">Console v1.4</span>
+        </div>
+      </div>
+
+      <!-- AI Agent Badge & Live Monitor -->
+      <div class="m-4 p-4 rounded-xl bg-[#131b2e] border border-[#202c46] relative overflow-hidden">
+        <div class="flex items-center gap-2 mb-2">
+          <span class="relative flex h-2 w-2">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2 w-2 bg-cyan-500"></span>
+          </span>
+          <span class="text-[10px] font-bold text-cyan-400 uppercase tracking-wider">Agent Status</span>
+        </div>
+        <div class="text-sm font-semibold text-slate-100 flex items-center gap-1.5">
+          <i class="fa-solid fa-brain text-violet-400 text-xs"></i> Antigravity
+        </div>
+        <div class="text-[11px] text-slate-400 mt-1">Assistindo instrumentação astronômica...</div>
+        
+        <!-- Pequena console de logs do agente -->
+        <div class="mt-3 p-2 bg-[#080c14] rounded-lg border border-[#1d273a] font-mono text-[9px] text-cyan-500/80 leading-relaxed max-h-20 overflow-y-auto" id="agent-console">
+          [SYS] Kernel online<br>
+          [SDR] Buscando sinal USRP...<br>
+          [GPS] Satélites lockados (8)<br>
+          [AESTHETIC] Tailwind UI ativo
+        </div>
+      </div>
+
+      <!-- Navigation Buttons -->
+      <nav class="px-3 py-2 space-y-1">
+        <button id="btn-planning" onclick="showTab('planning', 'Planejamento de Observação')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all bg-gradient-to-r from-cyan-500/15 to-transparent border-l-2 border-cyan-500 text-cyan-400">
+          <i class="fa-solid fa-calendar-day w-5"></i>
+          Planejamento
+        </button>
+        <button id="btn-control" onclick="showTab('control', 'Controle SDR')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-[#131b2e]">
+          <i class="fa-solid fa-sliders w-5"></i>
+          Controle SDR
+        </button>
+        <button id="btn-dashboard" onclick="showTab('dashboard', 'Gráficos em Tempo Real')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-[#131b2e]">
+          <i class="fa-solid fa-chart-line w-5"></i>
+          Tempo Real
+        </button>
+        <button id="btn-skymap" onclick="showTab('skymap', 'Mapa de Apontamento')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-[#131b2e]">
+          <i class="fa-solid fa-compass w-5"></i>
+          Mapa Celeste
+        </button>
+      </nav>
+    </div>
+
+    <!-- Profile Area -->
+    <div class="px-6 py-4 border-t border-[#1a2333] flex items-center gap-3 bg-[#0a0e1a]/80">
+      <div class="w-9 h-9 rounded-full bg-gradient-to-tr from-violet-600 to-indigo-600 flex items-center justify-center font-bold text-white text-sm shadow-md">
+        R
+      </div>
+      <div>
+        <div class="text-xs font-semibold text-slate-200">Raphael Ramos</div>
+        <div class="text-[10px] text-slate-500">Radioastrónomo</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main View Area -->
+  <div class="flex-1 flex flex-col min-w-0">
+    
+    <!-- Topbar -->
+    <header class="h-16 border-b border-[#1a2333] bg-[#0d1321]/50 backdrop-blur-md flex items-center justify-between px-8 shrink-0">
+      <div class="flex items-center gap-4">
+        <h1 id="page-title" class="text-base font-bold text-slate-100 tracking-wide">Planejamento de Observação</h1>
+        <span class="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 font-semibold tracking-wider uppercase">Console Ativo</span>
+      </div>
+      <div class="flex items-center gap-6">
+        <div class="text-right">
+          <span class="text-[9px] text-slate-500 block uppercase tracking-wider">SDR Hardware</span>
+          <span class="text-xs font-semibold text-emerald-400 flex items-center gap-1.5 justify-end">
+            <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Simulação
+          </span>
+        </div>
+        <div class="text-right">
+          <span class="text-[9px] text-slate-500 block uppercase tracking-wider">Hora Local</span>
+          <span id="local-clock" class="text-xs font-semibold text-slate-300 font-mono">00:00:00</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Content Tabs Wrapper -->
+    <main class="flex-1 overflow-y-auto p-8 bg-[#080c14]">
+      
+      <!-- Tab Planning -->
+      <div id="tab-content-planning" class="tab-pane block">
+        {{ embed(roots.tab_planning) }}
+      </div>
+
+      <!-- Tab Control -->
+      <div id="tab-content-control" class="tab-pane hidden">
+        {{ embed(roots.tab_control) }}
+      </div>
+
+      <!-- Tab Dashboard -->
+      <div id="tab-content-dashboard" class="tab-pane hidden">
+        {{ embed(roots.tab_dashboard) }}
+      </div>
+
+      <!-- Tab Skymap -->
+      <div id="tab-content-skymap" class="tab-pane hidden">
+        {{ embed(roots.tab_skymap) }}
+      </div>
+
+    </main>
+
+  </div>
+</div>
+
+<!-- Tab Navigation JavaScript -->
+<script>
+  function showTab(tabId, title) {
+    // Esconder todas as abas
+    document.querySelectorAll('.tab-pane').forEach(el => {
+      el.classList.add('hidden');
+      el.classList.remove('block');
+    });
+    
+    // Mostrar a aba selecionada
+    const targetPane = document.getElementById('tab-content-' + tabId);
+    if (targetPane) {
+      targetPane.classList.remove('hidden');
+      targetPane.classList.add('block');
+    }
+    
+    // Atualizar o título da barra superior
+    document.getElementById('page-title').innerText = title;
+    
+    // Atualizar botões de navegação
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.classList.remove('bg-gradient-to-r', 'from-cyan-500/15', 'to-transparent', 'border-l-2', 'border-cyan-500', 'text-cyan-400');
+      btn.classList.add('text-slate-400');
+    });
+    
+    const activeBtn = document.getElementById('btn-' + tabId);
+    if (activeBtn) {
+      activeBtn.classList.remove('text-slate-400');
+      activeBtn.classList.add('bg-gradient-to-r', 'from-cyan-500/15', 'to-transparent', 'border-l-2', 'border-cyan-500', 'text-cyan-400');
+    }
+    
+    // Log da operação no console do agente
+    const consoleEl = document.getElementById('agent-console');
+    if (consoleEl) {
+      const now = new Date();
+      const timeStr = now.toTimeString().split(' ')[0];
+      consoleEl.innerHTML += `<br>[${timeStr}] Tab -> ${tabId.toUpperCase()}`;
+      consoleEl.scrollTop = consoleEl.scrollHeight;
+    }
+  }
+
+  // Relógio Digital em Tempo Real
+  function updateClock() {
+    const clockEl = document.getElementById('local-clock');
+    if (clockEl) {
+      const now = new Date();
+      clockEl.innerText = now.toTimeString().split(' ')[0];
+    }
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
+</script>
+{% endblock %}

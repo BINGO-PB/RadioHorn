@@ -13,7 +13,7 @@ body, .bk-root, .bk-root input, .bk-root select, .bk-root textarea, .bk-root but
 
 /* Customização dos painéis e cards do Panel */
 .bk-card {
-    background-color: #1e293b !important; /* Slate 800 */
+    background-color: #0f172a !important; /* Slate 900 */
     border: 1px solid rgba(255, 255, 255, 0.08) !important;
     border-radius: 12px !important;
     box-shadow: 0 4px 15px -3px rgba(0, 0, 0, 0.25) !important;
@@ -27,7 +27,7 @@ body, .bk-root, .bk-root input, .bk-root select, .bk-root textarea, .bk-root but
 }
 
 .bk-card-header {
-    background-color: #1e293b !important;
+    background-color: #0f172a !important;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
     padding: 12px 16px !important;
     font-weight: 600 !important;
@@ -147,14 +147,14 @@ def apply_plot_theme(plot, element) -> None:
     fig = plot.state
     
     # Cores de Fundo
-    fig.background_fill_color = "#1e293b" # Slate 800
-    fig.border_fill_color = "#0f172a"     # Slate 900 (funde com o fundo da página)
-    fig.outline_line_color = "rgba(255, 255, 255, 0.08)"
+    fig.background_fill_color = "#0f172a" # Slate 900 (funde com o card)
+    fig.border_fill_color = "#0f172a"     # Slate 900 (funde com o card)
+    fig.outline_line_color = "rgba(255, 255, 255, 0.06)"
     
     # Linhas de Grade
     for grid in fig.grid:
-        grid.grid_line_color = "#334155" # Slate 700
-        grid.grid_line_alpha = 0.35
+        grid.grid_line_color = "#1e293b" # Slate 800
+        grid.grid_line_alpha = 0.4
         
     # Eixos e Rótulos
     for axis in fig.axis:
@@ -163,10 +163,10 @@ def apply_plot_theme(plot, element) -> None:
         axis.axis_label_text_font_style = "normal"
         
         axis.major_label_text_font = "Inter"
-        axis.major_label_text_color = "#64748b" # Slate 500
+        axis.major_label_text_color = "#475569" # Slate 600
         axis.major_label_text_font_size = "9pt"
         
-        axis.major_tick_line_color = "#334155"
+        axis.major_tick_line_color = "#1e293b"
         axis.minor_tick_line_color = None
         
     # Título do Gráfico
@@ -178,7 +178,7 @@ def apply_plot_theme(plot, element) -> None:
         
     # Legenda (se houver)
     for legend in fig.legend:
-        legend.background_fill_color = "#1e293b"
-        legend.border_line_color = "rgba(255, 255, 255, 0.08)"
+        legend.background_fill_color = "#0f172a"
+        legend.border_line_color = "rgba(255, 255, 255, 0.06)"
         legend.label_text_font = "Inter"
         legend.label_text_color = "#cbd5e1" # Slate 300

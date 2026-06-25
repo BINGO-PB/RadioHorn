@@ -366,7 +366,6 @@ class SkyMapViewer:
         )
         
         main_content = pn.Column(
-            pn.pane.Markdown("# Projeção Celeste em Coordenadas Galácticas"),
             self.plot_map,
             sizing_mode="stretch_width"
         )

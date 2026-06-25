@@ -202,7 +202,6 @@ class PlanningTab:
         )
         
         main_content = pn.Column(
-            pn.pane.Markdown("# Planejador Científico da Corneta"),
             pn.Row(self.plot_elevation_pane, self.plot_sky_pane),
             pn.pane.Markdown("### Tabela de Posições Calculadas"),
             self.data_table,

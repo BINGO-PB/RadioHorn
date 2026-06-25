@@ -280,7 +280,6 @@ class ControlPanel:
         )
         
         main_content = pn.Column(
-            pn.pane.Markdown("# Controle de Observação"),
             pn.Row(
                 pn.Card(
                     self.hardware_status,

@@ -337,7 +337,6 @@ class Dashboard:
         )
 
         main_content = pn.Column(
-            pn.pane.Markdown("# Fluxo de Dados Científicos ao Vivo"),
             self.plot_spectrum,
             pn.layout.Divider(),
             self.plot_freq_profile,
