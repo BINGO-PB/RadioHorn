@@ -50,28 +50,7 @@
         </div>
       </div>
 
-      <!-- AI Agent Badge & Live Monitor -->
-      <div class="m-4 p-4 rounded-xl bg-[#131b2e] border border-[#202c46] relative overflow-hidden">
-        <div class="flex items-center gap-2 mb-2">
-          <span class="relative flex h-2 w-2">
-            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
-            <span class="relative inline-flex rounded-full h-2 w-2 bg-cyan-500"></span>
-          </span>
-          <span class="text-[10px] font-bold text-cyan-400 uppercase tracking-wider">Agent Status</span>
-        </div>
-        <div class="text-sm font-semibold text-slate-100 flex items-center gap-1.5">
-          <i class="fa-solid fa-brain text-violet-400 text-xs"></i> Antigravity
-        </div>
-        <div class="text-[11px] text-slate-400 mt-1">Assistindo instrumentação astronômica...</div>
-        
-        <!-- Pequena console de logs do agente -->
-        <div class="mt-3 p-2 bg-[#080c14] rounded-lg border border-[#1d273a] font-mono text-[9px] text-cyan-500/80 leading-relaxed max-h-20 overflow-y-auto" id="agent-console">
-          [SYS] Kernel online<br>
-          [SDR] Buscando sinal USRP...<br>
-          [GPS] Satélites lockados (8)<br>
-          [AESTHETIC] Tailwind UI ativo
-        </div>
-      </div>
+
 
       <!-- Navigation Buttons -->
       <nav class="px-3 py-2 space-y-1">
@@ -188,14 +167,10 @@
       activeBtn.classList.add('bg-gradient-to-r', 'from-cyan-500/15', 'to-transparent', 'border-l-2', 'border-cyan-500', 'text-cyan-400');
     }
     
-    // Log da operação no console do agente
-    const consoleEl = document.getElementById('agent-console');
-    if (consoleEl) {
-      const now = new Date();
-      const timeStr = now.toTimeString().split(' ')[0];
-      consoleEl.innerHTML += `<br>[${timeStr}] Tab -> ${tabId.toUpperCase()}`;
-      consoleEl.scrollTop = consoleEl.scrollHeight;
-    }
+    // Disparar evento de redimensionamento para recalcular o tamanho dos gráficos (Bokeh/HoloViews)
+    setTimeout(() => {
+      window.dispatchEvent(new Event('resize'));
+    }, 50);
   }
 
   // Relógio Digital em Tempo Real
