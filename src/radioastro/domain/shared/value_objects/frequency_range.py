@@ -95,6 +95,7 @@ def _lazy_import_pandas():
 # -----------------------
 # Models
 # -----------------------
+
 class FrequencyRange(BaseModel):
     """Model representing a frequency range (MHz) with resolution."""
 

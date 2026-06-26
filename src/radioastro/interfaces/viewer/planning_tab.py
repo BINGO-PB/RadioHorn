@@ -8,8 +8,15 @@ import holoviews as hv
 import pandas as pd
 import yaml
 import pytz
+import io
+from astropy.time import Time
+from astropy.units import u
 
+from radioastro.domain.data_product.models import WaterfallMetadata
 from radioastro.infrastructure.adapters.skyfield_adapter import SkyfieldProvider
+from radioastro.domain.instrument.models import MINIHORN
+from radioastro.domain.shared.value_objects.time_range import TimeRange
+from radioastro.domain.shared.value_objects.observatory import Observatory
 from radioastro.interfaces.viewer.design_system import apply_plot_theme
 
 # Inicializar extensões
@@ -101,6 +108,18 @@ class PlanningTab:
         """Exibe/Oculta campo de coordenadas se 'Custom RA/Dec' for selecionado."""
         self.custom_coords.visible = (event.new == "Custom RA/Dec")
 
+    def _converter_para_utc(self, dt) -> Time:
+        #Se vier string, converte para datetime
+        if isinstance(dt, str):
+            #.fromisoformat() aceita o formato que o Panel retorna, incluindo o offset -03:00
+            dt = datetime.fromisoformat(dt)
+        
+        #Converte timezone para UTC
+        if dt.tzinfo is not None:
+            dt = dt.astimezone(pytz.utc).replace(tzinfo=None)
+        
+        return Time(dt, scale="utc")
+
     def _on_calculate(self, event: any) -> None:
         """Callback executado ao clicar no botão Calcular."""
         self.calculate_btn.loading = True
@@ -108,15 +127,33 @@ class PlanningTab:
             target = self.target_select.value
             if target == "Custom RA/Dec":
                 target = self.custom_coords.value
+
+            metadata = WaterfallMetadata(
+                freq_range  = MINIHORN.freq_range,
+                time_range  = TimeRange(
+                    start_jd      = Time(self.start_date_picker.value, scale="tai"),
+                    end_jd        = Time(self.end_date_picker.value,   scale="tai"),
+                    resolution_sec = self.interval_select.value * 60
+                ),
+                sample_rate = MINIHORN.sample_rate,
+                n_linhas    = MINIHORN.n_linhas,
+                n_canais    = MINIHORN.n_canais,
+                filepath    = f"observacoes/{self.antenna_input.value}.h5",
+                observer    = self.observer_input.value
+            )
                 
             track = self.provider.calculate_track(
-                target=target,
-                latitude=self.lat_input.value,
-                longitude=self.lon_input.value,
-                elevation=self.el_input.value,
-                start_time=self.start_date_picker.value,
-                end_time=self.end_date_picker.value,
-                interval_minutes=self.interval_select.value
+                target      = target,
+                observatory = Observatory(
+                    lat    = self.lat_input.value,
+                    lon    = self.lon_input.value,
+                    height = self.el_input.value
+                ),
+                time_range  = TimeRange.from_astropy(
+                    start      = Time(self._converter_para_utc(self.start_date_picker.value.isoformat()), scale="tai"),
+                    end        = Time(self._converter_para_utc(self.end_date_picker.value.isoformat()),   scale="tai"),
+                    resolution = self.interval_select.value * 60
+                )
             )
             
             self.last_track = track
@@ -126,15 +163,20 @@ class PlanningTab:
             # 1. Plot de Elevação vs Tempo
             curve = hv.Curve(df, kdims="dt", vdims="altitude_deg", label="Alvo").opts(
                 color="#06b6d4", line_width=3, title="Elevação do Alvo ao Longo do Tempo",
-                xlabel="Hora (UTC)", ylabel="Elevação (graus)", height=350, responsive=True, hooks=[apply_plot_theme]
+                xlabel="Hora (UTC)", ylabel="Elevação (graus)", height=350, responsive=True,
+                ylim=(-90, 90), hooks=[apply_plot_theme]
             )
-            horizon = hv.HLine(20.0).opts(color="red", line_dash="dashed", line_width=1.5, label="Limite Horizon (20°)", hooks=[apply_plot_theme])
+            horizon = hv.HLine(20.0).opts(color="red", line_dash="dashed", line_width=1.5, label="Limite Horizonte (20°)", hooks=[apply_plot_theme])
             self.plot_elevation_pane.object = curve * horizon
             
             # 2. Plot de Trajetória no Céu (Azimute vs Elevação)
-            scatter = hv.Scatter(df, kdims="azimuth_deg", vdims="altitude_deg", label="Posição").opts(
+            df_sky = df.copy()
+            df_sky["azimuth_deg"] = df_sky["azimuth_deg"].apply(
+                lambda x: x - 360 if x > 180 else x
+            )
+            scatter = hv.Scatter(df_sky, kdims="azimuth_deg", vdims="altitude_deg", label="Posição").opts(
                 color="#ffa41b", size=8, title="Trajetória no Céu (Az vs Alt)",
-                xlabel="Azimute (graus)", ylabel="Elevação (graus)", xlim=(0, 360), ylim=(0, 90),
+                xlabel="Azimute (graus)", ylabel="Elevação (graus)", xlim=(-180, 180), ylim=(0, 90),
                 height=350, responsive=True, hooks=[apply_plot_theme]
             )
             self.plot_sky_pane.object = scatter
@@ -144,8 +186,8 @@ class PlanningTab:
             df_display = df[["timestamp", "altitude_deg", "azimuth_deg", "sun_separation_deg", "is_observable"]].copy()
             df_display["altitude_deg"] = df_display["altitude_deg"].round(2)
             df_display["azimuth_deg"] = df_display["azimuth_deg"].round(2)
-            df_display["sun_separation_deg"] = df_display["sun_separation_deg"].round(2)
-            self.data_table.value = df_display
+            df_display["sun_separation_deg"] = df_display["sun_separation_deg"].apply(lambda x: round(x, 2) if x is not None else "—")
+            self.data_table.value = df_display.reset_index(drop=True)
             
             # Desbloquear Exportação
             self.export_btn.disabled = False
@@ -158,7 +200,18 @@ class PlanningTab:
     def _export_plan_yaml(self) -> bytes:
         """Gera o arquivo YAML do plano de observação para download."""
         if not self.last_track:
-            return b""
+            return io.BytesIO(b"")
+
+        # Converte tipos numpy para Python nativo
+        def converter(obj):
+            if hasattr(obj, "item"):   # numpy scalar
+                return obj.item()
+            return obj
+
+        track_limpo = [
+            {k: converter(v) for k, v in ponto.items()}
+            for ponto in self.last_track
+        ]
             
         plan_data = {
             "plan_id": f"plan_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
@@ -173,11 +226,11 @@ class PlanningTab:
                 "longitude": self.lon_input.value,
                 "elevation": self.el_input.value
             },
-            "track": self.last_track
+            "track": track_limpo
         }
         
         yaml_str = yaml.dump(plan_data, default_flow_style=False, allow_unicode=True)
-        return yaml_str.encode("utf-8")
+        return io.BytesIO(yaml_str.encode("utf-8"))
 
     def get_layout(self) -> pn.Row:
         """Retorna o layout completo da aba de planejamento para renderização."""

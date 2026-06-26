@@ -1,0 +1,16 @@
+[operator]
+name = "Raphael"
+antenna = "Minihorn-01"
+
+[instrument]
+frequency_mhz = 1420.0
+sample_rate_mhz = 2.0
+gain_db = 40
+
+[processing]
+fft_bins = 4096
+integration_time_sec = 1.0
+calibration_mode = "SKY"
+
+[output]
+filename_prefix = "/mnt/c/Users/Netuno/MiniHorn/observacoes/obs_20260625_154600.h5"
