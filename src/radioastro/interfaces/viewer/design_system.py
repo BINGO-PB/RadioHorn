@@ -12,33 +12,40 @@ body, .bk-root, .bk-root label, .bk-root span, .bk-root .bk-slider-title, .bk-ro
     color: #cbd5e1 !important;
 }
 
-/* Customização dos painéis e cards do Panel */
+/* Customização dos painéis e cards do Panel (Antigravity Glassmorphism) */
 .bk-card {
-    background-color: #0f172a !important; /* Slate 900 */
+    background-color: rgba(15, 23, 42, 0.4) !important; /* Slate 900 com 40% opacidade */
+    backdrop-filter: blur(16px) !important;
     border: 1px solid rgba(255, 255, 255, 0.08) !important;
-    border-radius: 12px !important;
-    box-shadow: 0 4px 15px -3px rgba(0, 0, 0, 0.25) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2) !important; /* Sombra profunda difusa */
     overflow: hidden !important;
     margin-bottom: 16px !important;
-    transition: box-shadow 0.3s ease !important;
+    transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1) !important; /* Butter-smooth */
 }
 
 .bk-card:hover {
-    box-shadow: 0 10px 20px -5px rgba(0, 0, 0, 0.35) !important;
+    box-shadow: 0 30px 60px rgba(0, 0, 0, 0.3) !important;
+    transform: translateY(-2px) !important; /* Efeito flutuante */
 }
 
 .bk-card-header {
-    background-color: #0f172a !important;
+    background-color: #0f172a !important; /* Slate 900 */
     border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
     padding: 12px 16px !important;
+    color: #f8fafc !important; /* Slate 50 */
     font-weight: 600 !important;
     font-size: 14px !important;
-    color: #f8fafc !important; /* Slate 50 */
+    /* Harden: Text overflow protection */
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
 }
 
 /* Customização dos widgets de entrada */
 .bk-input {
-    background-color: #0f172a !important; /* Slate 900 */
+    background-color: rgba(15, 23, 42, 0.6) !important; /* Slate 900 translúcido */
+    backdrop-filter: blur(8px) !important;
     color: #f8fafc !important;
     border: 1px solid #334155 !important; /* Slate 700 */
     border-radius: 8px !important;
@@ -50,6 +57,13 @@ body, .bk-root, .bk-root label, .bk-root span, .bk-root .bk-slider-title, .bk-ro
 .bk-input:focus {
     border-color: #06b6d4 !important; /* Cyan 500 */
     box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.25) !important;
+    outline: none !important;
+}
+
+.bk-input:focus-visible {
+    border-color: #06b6d4 !important;
+    box-shadow: 0 0 0 4px rgba(6, 182, 212, 0.4) !important;
+    outline: none !important;
 }
 
 /* Botões do Bokeh/Panel */
@@ -57,8 +71,22 @@ body, .bk-root, .bk-root label, .bk-root span, .bk-root .bk-slider-title, .bk-ro
     border-radius: 8px !important;
     font-weight: 600 !important;
     font-size: 13px !important;
-    transition: all 0.2s ease-in-out !important;
+    transition: all 0.2s cubic-bezier(0.25, 1, 0.5, 1) !important; /* Mais responsivo e elástico */
     padding: 8px 16px !important;
+    outline: none !important;
+    /* Harden: text overflow */
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+.bk-btn:active {
+    transform: translateY(2px) !important; /* Clique mecânico profundo */
+    box-shadow: inset 0 4px 8px rgba(0,0,0,0.4) !important;
+}
+
+.bk-btn:focus-visible {
+    box-shadow: 0 0 0 4px rgba(6, 182, 212, 0.4) !important;
 }
 
 .bk-btn-success {
@@ -110,6 +138,11 @@ body, .bk-root, .bk-root label, .bk-root span, .bk-root .bk-slider-title, .bk-ro
     border: 1px solid #06b6d4 !important;
     border-radius: 50% !important;
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1) !important;
+    outline: none !important;
+}
+
+.noUi-handle:focus-visible {
+    box-shadow: 0 0 0 4px rgba(6, 182, 212, 0.4) !important;
 }
 
 /* Abas */
@@ -125,21 +158,7 @@ body, .bk-root, .bk-root label, .bk-root span, .bk-root .bk-slider-title, .bk-ro
     border-bottom: 2px solid #06b6d4 !important;
 }
 
-/* Barra de rolagem elegante */
-::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-}
-::-webkit-scrollbar-track {
-    background: #0f172a;
-}
-::-webkit-scrollbar-thumb {
-    background: #334155;
-    border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-    background: #475569;
-}
+/* Removidas definições de scrollbar duplicadas (agora são controladas pelo template.html) */
 """
 
 
@@ -147,10 +166,10 @@ def apply_plot_theme(plot, element) -> None:
     """Hook do HoloViews para aplicar o tema Slate Dark nas figuras do Bokeh."""
     fig = plot.state
     
-    # Cores de Fundo
-    fig.background_fill_color = "#0f172a" # Slate 900 (funde com o card)
-    fig.border_fill_color = "#0f172a"     # Slate 900 (funde com o card)
-    fig.outline_line_color = "rgba(255, 255, 255, 0.06)"
+    # Cores de Fundo (Weightless/Translúcido para o Antigravity UI)
+    fig.background_fill_color = None # Transparente para herdar o fundo de vidro
+    fig.border_fill_color = None     # Transparente para herdar o fundo de vidro
+    fig.outline_line_color = "rgba(255, 255, 255, 0.1)"
     
     # Linhas de Grade
     for grid in fig.grid:
@@ -179,7 +198,7 @@ def apply_plot_theme(plot, element) -> None:
         
     # Legenda (se houver)
     for legend in fig.legend:
-        legend.background_fill_color = "#0f172a"
-        legend.border_line_color = "rgba(255, 255, 255, 0.06)"
+        legend.background_fill_color = "rgba(15, 23, 42, 0.7)" # Translúcido
+        legend.border_line_color = "rgba(255, 255, 255, 0.1)"
         legend.label_text_font = "Plus Jakarta Sans"
         legend.label_text_color = "#cbd5e1" # Slate 300

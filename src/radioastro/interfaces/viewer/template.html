@@ -5,80 +5,148 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
 <style>
-  /* Forçar fundo escuro global e fontes do sistema */
+  /* Fundo escuro absoluto e fontes do sistema */
   body {
-    background-color: #080c14 !important;
-    font-family: 'Plus Jakarta Sans', sans-serif !important;
+    background-color: #030712 !important; /* Base mais escura para o Glassmorphism */
+    font-family: 'IBM Plex Sans', sans-serif !important;
   }
-  
-  /* Sobrescrever alguns elementos do Bokeh para mesclar com o tema escuro */
+  .font-display { font-family: 'Orbitron', sans-serif; }
+  .font-data { font-family: 'Fira Code', monospace; letter-spacing: -0.02em; }
+
+  /* Bokeh Overrides para Antigravity */
   .bk-root {
-    color: #cbd5e1 !important;
+    color: #e2e8f0 !important;
+    font-family: 'IBM Plex Sans', sans-serif !important;
   }
   
-  /* Customização de scrollbars */
+  /* Science Panel Base */
+  .science-panel {
+    background: rgba(15, 15, 17, 0.7) !important;
+    backdrop-filter: blur(12px) !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    border-radius: 4px !important;
+    padding: 24px !important;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4) !important;
+  }
+
+  /* Harden: Overflow & Wrap Protections */
+  .truncate {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .flex-contain {
+    min-width: 0;
+  }
+  
+  /* Customização de scrollbars - Neon Cyan Translúcido */
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
   }
   ::-webkit-scrollbar-track {
-    background: #080c14;
+    background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: #1e293b;
+    background: rgba(245, 158, 11, 0.15);
     border-radius: 3px;
+    transition: all 0.3s ease-out;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #334155;
+    background: rgba(245, 158, 11, 0.4);
+  }
+
+  /* Gradient Text (Data Breathing) */
+  .text-gradient {
+    color: #f8fafc;
+  }
+  @keyframes gradientFlow {
+    to { background-position: 200% center; }
+  }
+
+  /* Glare e Depth adjustments para botões 3D */
+  .js-tilt-glare {
+    border-radius: 0.5rem;
+  }
+
+  /* Staggered Entrance (Cascade Drop-in) */
+  @keyframes dropIn {
+    0% { opacity: 0; transform: translateY(12px) scale(0.99); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .animate-drop-in {
+    animation: dropIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  /* Command Palette Modal Animation */
+  dialog[open] {
+    animation: dropIn 0.3s ease-out forwards;
+  }
+  dialog::backdrop {
+    background: rgba(3, 7, 18, 0.65);
+    backdrop-filter: blur(8px);
   }
 </style>
 {% endblock %}
 
 {% block contents %}
-<div class="flex h-screen w-screen overflow-hidden bg-[#080c14] text-slate-100">
+<!-- Fundo Estelar 3D Dinâmico (WebGL Canvas) -->
+<div id="tsparticles" class="fixed inset-0 pointer-events-none z-0"></div>
+
+<div class="relative flex h-screen w-screen overflow-hidden bg-transparent text-slate-100 z-10">
   
-  <!-- Sidebar -->
-  <aside class="w-72 bg-[#0d1321] border-r border-[#1a2333] flex flex-col justify-between shrink-0">
+  <!-- Sidebar (Glassmorphism com Pulso Neon) -->
+  <aside class="w-72 relative bg-[#0a0a0a]/80 backdrop-blur-2xl flex flex-col justify-between shrink-0 shadow-[4px_0_32px_rgba(0,0,0,0.4)] border-r border-white/5">
+    <!-- Linha de luz holográfica animada -->
+    
     <div>
       <!-- Header / Logo -->
       <div class="flex items-center gap-3 px-6 py-5 border-b border-[#1a2333]">
-        <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-cyan-500 to-violet-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+        <div class="w-8 h-8 rounded-lg bg-amber-500 flex items-center justify-center shadow-lg shadow-amber-500/10">
           <i class="fa-solid fa-satellite-dish text-white text-sm"></i>
         </div>
         <div>
           <span class="font-bold text-base text-slate-100 tracking-wider block">RadioHorn Suite</span>
-          <span class="text-[9px] text-cyan-400 font-mono tracking-widest uppercase">Console v1.4</span>
+          <span class="text-[9px] text-amber-500 font-data tracking-widest uppercase">Console v1.4</span>
         </div>
       </div>
 
 
 
-      <!-- Navigation Buttons -->
-      <nav class="px-3 py-2 space-y-1">
-        <button id="btn-planning" onclick="showTab('planning', 'Planejamento de Observação')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all bg-gradient-to-r from-cyan-500/15 to-transparent border-l-2 border-cyan-500 text-cyan-400">
-          <i class="fa-solid fa-calendar-day w-5"></i>
-          Planejamento
-        </button>
-        <button id="btn-control" onclick="showTab('control', 'Controle SDR')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-[#131b2e]">
-          <i class="fa-solid fa-sliders w-5"></i>
-          Controle SDR
-        </button>
-        <button id="btn-dashboard" onclick="showTab('dashboard', 'Gráficos em Tempo Real')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-[#131b2e]">
-          <i class="fa-solid fa-chart-line w-5"></i>
-          Tempo Real
-        </button>
-        <button id="btn-skymap" onclick="showTab('skymap', 'Mapa de Apontamento')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-[#131b2e]">
-          <i class="fa-solid fa-compass w-5"></i>
-          Mapa Celeste
-        </button>
+      <!-- Navigation Buttons (Com Tilt 3D) -->
+      <nav class="px-3 py-2 space-y-2">
+        <div data-tilt data-tilt-max="10" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.2">
+          <button id="btn-planning" onclick="showTab('planning', 'Planejamento de Observação')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all bg-amber-500/10 text-amber-500 border border-amber-500/20">
+            <i class="fa-solid fa-calendar-day w-5"></i>
+            Planejamento
+          </button>
+        </div>
+        <div data-tilt data-tilt-max="10" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.2">
+          <button id="btn-control" onclick="showTab('control', 'Controle SDR')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-[#131b2e]">
+            <i class="fa-solid fa-sliders w-5"></i>
+            Controle SDR
+          </button>
+        </div>
+        <div data-tilt data-tilt-max="10" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.2">
+          <button id="btn-dashboard" onclick="showTab('dashboard', 'Gráficos em Tempo Real')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-[#131b2e]">
+            <i class="fa-solid fa-chart-line w-5"></i>
+            Tempo Real
+          </button>
+        </div>
+        <div data-tilt data-tilt-max="10" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.2">
+          <button id="btn-skymap" onclick="showTab('skymap', 'Mapa de Apontamento')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-[#131b2e]">
+            <i class="fa-solid fa-compass w-5"></i>
+            Mapa Celeste
+          </button>
+        </div>
       </nav>
     </div>
 
     <!-- Profile Area -->
     <div class="px-6 py-4 border-t border-[#1a2333] flex items-center gap-3 bg-[#0a0e1a]/80">
-      <div class="w-9 h-9 rounded-full bg-gradient-to-tr from-violet-600 to-indigo-600 flex items-center justify-center font-bold text-white text-sm shadow-md">
+      <div class="w-9 h-9 rounded-full bg-slate-700 flex items-center justify-center font-bold text-white text-sm shadow-md">
         R
       </div>
       <div>
@@ -91,11 +159,14 @@
   <!-- Main View Area -->
   <div class="flex-1 flex flex-col min-w-0">
     
-    <!-- Topbar -->
-    <header class="h-16 border-b border-[#1a2333] bg-[#0d1321]/50 backdrop-blur-md flex items-center justify-between px-8 shrink-0">
-      <div class="flex items-center gap-4">
-        <h1 id="page-title" class="text-base font-bold text-slate-100 tracking-wide">Planejamento de Observação</h1>
-        <span class="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 font-semibold tracking-wider uppercase">Console Ativo</span>
+    <!-- Topbar (Glassmorphism + Neon Base) -->
+    <header class="h-16 relative border-b border-white/5 bg-[#0a0a0a]/50 backdrop-blur-xl flex items-center justify-between px-8 shrink-0 shadow-[0_4px_24px_rgba(0,0,0,0.1)]">
+      <!-- Fio Holográfico Violeta -->
+      
+      
+      <div class="flex items-center gap-4 relative z-10">
+        <h1 id="page-title" class="text-base font-bold text-gradient tracking-wide">Planejamento de Observação</h1>
+        <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 font-semibold tracking-wider uppercase">Console Ativo</span>
       </div>
       <div class="flex items-center gap-6">
         <div class="text-right">
@@ -112,7 +183,7 @@
     </header>
 
     <!-- Content Tabs Wrapper -->
-    <main class="flex-1 overflow-y-auto p-8 bg-[#080c14]">
+    <main class="flex-1 overflow-y-auto p-8 bg-transparent">
       
       <!-- Tab Planning -->
       <div id="tab-content-planning" class="tab-pane block">
@@ -139,8 +210,61 @@
   </div>
 </div>
 
+<!-- Command Palette (Cmd+K) Modal Oculto -->
+<dialog id="cmd-palette" class="bg-[#0f172a]/70 backdrop-blur-3xl border border-white/10 rounded-2xl shadow-[0_24px_48px_rgba(0,0,0,0.5)] p-0 w-full max-w-lg mx-auto mt-32 text-slate-200">
+  <div class="p-4 border-b border-white/5 flex items-center gap-3">
+    <i class="fa-solid fa-magnifying-glass text-amber-500"></i>
+    <input type="text" id="cmd-input" placeholder="Buscar comandos do console SDR (ex: calibrar antena)..." class="w-full bg-transparent border-none outline-none text-slate-100 placeholder-slate-500 font-medium">
+    <kbd class="text-[10px] bg-slate-800/80 px-2 py-1 rounded text-slate-400 border border-slate-700">ESC</kbd>
+  </div>
+  <ul class="p-2 space-y-1" id="cmd-results">
+    <li>
+      <button onclick="document.getElementById('btn-planning').click(); document.getElementById('cmd-palette').close();" class="w-full text-left px-4 py-3 hover:bg-white/5 rounded-lg transition-all duration-300 ease-out flex items-center gap-3">
+        <i class="fa-solid fa-calendar-day text-slate-400 w-5 text-center"></i>
+        <span>Ir para Planejamento</span>
+      </button>
+    </li>
+    <li>
+      <button onclick="document.getElementById('btn-skymap').click(); document.getElementById('cmd-palette').close();" class="w-full text-left px-4 py-3 hover:bg-white/5 rounded-lg transition-all duration-300 ease-out flex items-center gap-3">
+        <i class="fa-solid fa-compass text-slate-400 w-5 text-center"></i>
+        <span>Abrir Mapa Celeste</span>
+      </button>
+    </li>
+    <li>
+      <button onclick="document.getElementById('cmd-palette').close();" class="w-full text-left px-4 py-3 hover:bg-amber-900/30 rounded-lg transition-all duration-300 ease-out flex items-center gap-3 group">
+        <i class="fa-solid fa-bolt text-amber-500 w-5 text-center  transition-all"></i>
+        <span class="text-amber-500 font-medium">Acionar Simulação SDR</span>
+      </button>
+    </li>
+  </ul>
+</dialog>
+
 <!-- Tab Navigation JavaScript -->
 <script>
+  // Listener do Command Palette
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      e.preventDefault();
+      const dialog = document.getElementById('cmd-palette');
+      if (dialog.open) {
+        dialog.close();
+      } else {
+        dialog.showModal();
+        document.getElementById('cmd-input').value = '';
+        setTimeout(() => document.getElementById('cmd-input').focus(), 50);
+      }
+    }
+  });
+
+  // Fechar o modal ao clicar fora
+  document.getElementById('cmd-palette').addEventListener('click', (e) => {
+    const dialog = document.getElementById('cmd-palette');
+    const rect = dialog.getBoundingClientRect();
+    if (e.clientY < rect.top || e.clientY > rect.bottom || e.clientX < rect.left || e.clientX > rect.right) {
+      dialog.close();
+    }
+  });
+
   function showTab(tabId, title) {
     // Esconder todas as abas
     document.querySelectorAll('.tab-pane').forEach(el => {
@@ -148,11 +272,16 @@
       el.classList.remove('block');
     });
     
-    // Mostrar a aba selecionada
+    // Mostrar a aba selecionada (com Staggered Entrance Animation)
     const targetPane = document.getElementById('tab-content-' + tabId);
     if (targetPane) {
       targetPane.classList.remove('hidden');
-      targetPane.classList.add('block');
+      targetPane.classList.add('block', 'animate-drop-in');
+      
+      // Reiniciar a animação CSS em cada clique para garantir a suavidade
+      targetPane.style.animation = 'none';
+      targetPane.offsetHeight; /* força reflow do browser */
+      targetPane.style.animation = null;
     }
     
     // Atualizar o título da barra superior
@@ -160,14 +289,14 @@
     
     // Atualizar botões de navegação
     document.querySelectorAll('.nav-btn').forEach(btn => {
-      btn.classList.remove('bg-gradient-to-r', 'from-cyan-500/15', 'to-transparent', 'border-l-2', 'border-cyan-500', 'text-cyan-400');
+      btn.classList.remove('bg-amber-500/10', 'text-amber-500', 'border', 'border-amber-500/20');
       btn.classList.add('text-slate-400');
     });
     
     const activeBtn = document.getElementById('btn-' + tabId);
     if (activeBtn) {
       activeBtn.classList.remove('text-slate-400');
-      activeBtn.classList.add('bg-gradient-to-r', 'from-cyan-500/15', 'to-transparent', 'border-l-2', 'border-cyan-500', 'text-cyan-400');
+      activeBtn.classList.add('bg-amber-500/10', 'text-amber-500', 'border', 'border-amber-500/20');
     }
     
     // Disparar evento de redimensionamento para recalcular o tamanho dos gráficos (Bokeh/HoloViews)
@@ -186,5 +315,41 @@
   }
   setInterval(updateClock, 1000);
   updateClock();
+</script>
+
+<!-- Vanilla Tilt JS (Hover 3D) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/vanilla-tilt/1.8.0/vanilla-tilt.min.js"></script>
+
+<!-- tsParticles Engine (Partículas Interativas 3D) -->
+<script src="https://cdn.jsdelivr.net/npm/@tsparticles/engine@3.3.0/tsparticles.engine.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tsparticles/basic@3.3.0/tsparticles.basic.min.js"></script>
+<script>
+  (async () => {
+    await loadBasic(tsParticles);
+    await tsParticles.load({
+      id: "tsparticles",
+      options: {
+        background: { color: { value: "transparent" } },
+        fpsLimit: 60,
+        interactivity: {
+          events: {
+            onHover: { enable: true, mode: "repulse" },
+          },
+          modes: { 
+            repulse: { distance: 120, duration: 0.4 } 
+          }
+        },
+        particles: {
+          color: { value: ["#475569", "#334155", "#f59e0b"] },
+          move: { enable: true, speed: 0.4, direction: "none", random: true, straight: false, outModes: "out" },
+          number: { value: 150, density: { enable: true, width: 800, height: 800 } },
+          opacity: { value: { min: 0.1, max: 0.9 }, animation: { enable: true, speed: 1.5, sync: false } },
+          size: { value: { min: 1, max: 2.5 } },
+          links: { enable: true, distance: 100, color: "random", opacity: 0.1, width: 1 }
+        },
+        detectRetina: true
+      }
+    });
+  })();
 </script>
 {% endblock %}

@@ -130,11 +130,11 @@ class ControlPanel:
 
         # --- Controle da Observação ---
         self.btn_iniciar = pn.widgets.Button(
-            name="Iniciar Observação", button_type="success", width=135,
+            name="Iniciar Observação", button_type="success", width=135, css_classes=["btn-iniciar"],
             disabled=not self.usrp.esta_conectado()
         )
         self.btn_parar = pn.widgets.Button(
-            name="Parar Observação", button_type="danger", width=135,
+            name="Parar Observação", button_type="danger", width=135, css_classes=["btn-parar"],
             disabled=True
         )
         self.obs_status = pn.pane.Markdown("**Aguardando início**")
@@ -169,7 +169,7 @@ class ControlPanel:
         )
         
         self.btn_salvar_config = pn.widgets.Button(
-            name="Salvar Configurações", button_type="primary", width=280
+            name="Salvar Configurações", button_type="primary", width=280, css_classes=["btn-salvar"]
         )
 
         # --- Callbacks ---
@@ -230,6 +230,7 @@ class ControlPanel:
 
         self._observando = True
         self.btn_iniciar.disabled   = True
+        self.btn_iniciar.loading    = True
         self.btn_parar.disabled     = False
         self.obs_status.object      = "**Capturando...**"
 
@@ -255,62 +256,111 @@ class ControlPanel:
         """Para a observação com segurança."""
         self._observando            = False
         self.btn_iniciar.disabled   = False
+        self.btn_iniciar.loading    = False
         self.btn_parar.disabled     = True
         self.obs_status.object      = "**Observação encerrada**"
 
     def get_layout(self) -> pn.Row:
-        sidebar = pn.Card(
+
+        help_freq = pn.pane.HTML("<div class='text-[10px] text-slate-400 mt-[-10px] mb-2 leading-tight pl-1 border-l-2 border-slate-600 ml-1'>Ponto de sintonia no espectro de RF.</div>", margin=0)
+        help_srate = pn.pane.HTML("<div class='text-[10px] text-slate-400 mt-[-10px] mb-2 leading-tight pl-1 border-l-2 border-slate-600 ml-1'>Largura de banda capturada (Bandwidth).</div>", margin=0)
+        help_gain = pn.pane.HTML("<div class='text-[10px] text-slate-400 mt-[-10px] mb-2 leading-tight pl-1 border-l-2 border-slate-600 ml-1'>Amplificação analógica na antena.</div>", margin=0)
+        help_fft = pn.pane.HTML("<div class='text-[10px] text-slate-400 mt-[-10px] mb-2 leading-tight pl-1 border-l-2 border-amber-500/50 ml-1'>Canais (Bins) gerados no espectro. +Resolução, -Velocidade.</div>", margin=0)
+        help_integ = pn.pane.HTML("<div class='text-[10px] text-slate-400 mt-[-10px] mb-2 leading-tight pl-1 border-l-2 border-amber-500/50 ml-1'>Acúmulo de tempo para mitigar ruído térmico.</div>", margin=0)
+
+        sidebar = pn.Column(
+
+            pn.pane.HTML("<h3 class='font-display text-slate-200 font-bold tracking-widest uppercase text-sm mb-4 border-b border-white/10 pb-2'>Parâmetros de Aquisição</h3>", margin=(0,0,10,0)),
+            pn.pane.HTML("<div class='font-display text-[10px] uppercase font-bold text-slate-500 tracking-widest mb-1'>Identificação</div>", margin=(0,0,0,0)),
             self.operator_input,
             self.antenna_input,
-            pn.layout.Divider(),
-            self.freq_input,
-            self.srate_select,
-            self.gain_slider,
-            pn.layout.Divider(),
-            self.fft_select,
-            self.integ_input,
+            pn.Spacer(height=16),
+            pn.pane.HTML("<div class='font-display text-[10px] uppercase font-bold text-slate-500 tracking-widest mb-1'>Frontend RF</div>", margin=(0,0,0,0)),
+            self.freq_input, help_freq,
+            self.srate_select, help_srate,
+            self.gain_slider, help_gain,
+            pn.Spacer(height=16),
+            pn.pane.HTML("<div class='font-display text-[10px] uppercase font-bold text-slate-500 tracking-widest mb-1'>Backend Digital</div>", margin=(0,0,0,0)),
+            self.fft_select, help_fft,
+            self.integ_input, help_integ,
             self.calib_select,
-            pn.layout.Divider(),
+            pn.Spacer(height=16),
+            pn.pane.HTML("<div class='font-display text-[10px] uppercase font-bold text-slate-500 tracking-widest mb-1'>Registro</div>", margin=(0,0,0,0)),
             self.output_input,
-            pn.layout.Divider(),
+            pn.Spacer(height=16),
             self.btn_salvar_config,
-            title="Parâmetros de Aquisição",
-            header_color="#f8fafc",
-            collapsible=False,
+            css_classes=["science-panel"],
             width=320
         )
         
+
+        keyboard_shortcuts = pn.pane.HTML("""
+        <script>
+        document.addEventListener('keydown', (e) => {
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+            if (e.code === 'Space') {
+                e.preventDefault();
+                let btnIn = document.querySelector('.btn-iniciar button');
+                let btnPa = document.querySelector('.btn-parar button');
+                if (btnIn && !btnIn.disabled) btnIn.click();
+                else if (btnPa && !btnPa.disabled) btnPa.click();
+            }
+            if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+                e.preventDefault();
+                let btnS = document.querySelector('.btn-salvar button');
+                if (btnS && !btnS.disabled) btnS.click();
+            }
+        });
+        </script>
+        """, width=0, height=0, margin=0)
+
         main_content = pn.Column(
+            keyboard_shortcuts,
+
             pn.Row(
-                pn.Card(
+                pn.Column(
+                    pn.pane.HTML("<h3 class='font-display text-amber-500 font-bold tracking-widest uppercase text-sm mb-4 border-b border-amber-500/20 pb-2'>Status do Hardware</h3>", margin=(0,0,10,0)),
                     self.hardware_status,
                     self.btn_checar,
-                    title="Status do Hardware",
-                    header_color="#f8fafc",
-                    collapsible=False,
+                    css_classes=["science-panel"],
                     width=320
                 ),
-                pn.Card(
+                pn.Column(
+                    pn.pane.HTML("<h3 class='font-display text-amber-500 font-bold tracking-widest uppercase text-sm mb-4 border-b border-amber-500/20 pb-2'>Status da Observação</h3>", margin=(0,0,10,0)),
                     self.obs_status,
                     pn.Row(self.btn_iniciar, self.btn_parar),
-                    title="Status da Observação",
-                    header_color="#f8fafc",
-                    collapsible=False,
+                    css_classes=["science-panel"],
                     width=320
                 )
             ),
-            pn.layout.Divider(),
-            pn.Card(
-                pn.pane.Markdown(
-                    "### Fluxo de Dados ao Vivo\n"
-                    "*(Aguardando o início da observação para renderizar os gráficos de Espectro e Waterfall...)*"
-                ),
-                title="Espectro e Cachoeira",
-                header_color="#f8fafc",
-                collapsible=False,
+            pn.Column(
+                pn.pane.HTML("<h3 class='font-display text-slate-300 font-bold tracking-widest uppercase text-sm mb-4 border-b border-slate-500/30 pb-2'>Espectro e Cachoeira</h3>", margin=(0,0,10,0)),
+                pn.pane.HTML("""
+                <div class="w-full h-[600px] rounded border border-white/5 bg-[#0a0a0a]/50 relative overflow-hidden flex flex-col items-center justify-center">
+                    <!-- Grid de fundo -->
+                    <div class="absolute inset-0 opacity-10" style="background-image: radial-gradient(circle at 1px 1px, #f59e0b 1px, transparent 0); background-size: 30px 30px;"></div>
+                    
+                    <!-- SVG Onda Eletromagnetica -->
+                    <svg class="w-64 h-32 mb-6 opacity-70" viewBox="0 0 200 100">
+                        <!-- Eixo central -->
+                        <path d="M 0 50 L 200 50" fill="none" stroke="#475569" stroke-width="1" stroke-dasharray="2 4" />
+                        <!-- Onda principal (estatica/pulse) -->
+                        <path d="M 0 50 Q 25 20 50 50 T 100 50 T 150 50 T 200 50" fill="none" stroke="#f59e0b" stroke-width="2" class="animate-pulse" />
+                        <!-- Onda secundaria fantasma -->
+                        <path d="M 0 50 Q 25 80 50 50 T 100 50 T 150 50 T 200 50" fill="none" stroke="#f59e0b" stroke-width="1" opacity="0.3" class="animate-pulse" style="animation-delay: 500ms;" />
+                    </svg>
+                    
+                    <div class="z-10 text-center">
+                        <span class="font-display text-amber-500 text-xs tracking-[0.2em] font-bold uppercase block mb-2 drop-shadow-[0_0_8px_rgba(245,158,11,0.3)]">Standby Mode</span>
+                        <span class="font-data text-slate-500 text-xs tracking-wider">> Aguardando matriz de dados HDF5 / USRP_STREAM...</span>
+                    </div>
+                </div>
+                """, margin=0),
+                css_classes=["science-panel"],
                 sizing_mode="stretch_width"
             ),
             sizing_mode="stretch_width"
         )
         
-        return pn.Row(sidebar, main_content, sizing_mode="stretch_width")
+        main_content.min_width = 600
+        return pn.FlexBox(sidebar, main_content, flex_direction="row", flex_wrap="wrap", align_items="start", sizing_mode="stretch_width")
