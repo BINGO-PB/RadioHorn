@@ -5,7 +5,6 @@ from radioastro.domain.shared.value_objects.frequency_range import FrequencyRang
 class Antenna(BaseModel):
     """Modelo do instrumento de observação."""
 
-    model_config = ConfigDict(arbitrary_types_allowed=True)
     name:        str
     freq_range:  FrequencyRange    # faixa de frequência suportada
     sample_rate: float             # Hz (Quantas amostras de tensão por segundo/minuto registrar)
@@ -13,16 +12,15 @@ class Antenna(BaseModel):
     n_linhas:    int = 1000        # linhas do waterfall (Quantos instantes de tempo armazenar)
     gain:        float = 30.0      # dB (amplificação do sinal)
 
+    class Config:
+        arbitrary_types_allowed = True
+
     @field_validator("sample_rate", "gain")
     @classmethod
     def deve_ser_positivo(cls, v):
         if v <= 0:
             raise ValueError("Deve ser positivo")
         return v
-
-
-    class Config:
-        arbitrary_types_allowed = True
 
 # Configuração padrão do Minihorn
 MINIHORN = Antenna(

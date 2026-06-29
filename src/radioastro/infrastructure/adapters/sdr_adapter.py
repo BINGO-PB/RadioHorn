@@ -1,12 +1,9 @@
 import numpy as np
-<<<<<<< HEAD
-import uhd
-=======
 try:
     import uhd
 except ImportError:
     uhd = None
->>>>>>> feat/frontend-planning
+
 from enum import Enum
 
 
@@ -44,12 +41,9 @@ class USRPProvider:
     """
     def ligar(self) -> bool:
         """Inicializa e conecta ao hardware USRP"""
-<<<<<<< HEAD
-=======
         if uhd is None:
             self._status = USRPStatus.ERRO
             return False
->>>>>>> feat/frontend-planning
         try:
             self.usrp = uhd.usrp.MultiUSRP()
             self.usrp.set_rx_freq(self._freq_center, self._canal)
@@ -84,11 +78,7 @@ class USRPProvider:
 
     def esta_conectado(self) -> bool:
         """Verifica se o USRP está conectado e operacional"""
-<<<<<<< HEAD
-        if self.usrp is None:
-=======
         if uhd is None or self.usrp is None:
->>>>>>> feat/frontend-planning
             return False
         try:
             # Tenta ler a frequência — se falhar, hardware desconectou
@@ -107,11 +97,7 @@ class USRPProvider:
         if not self.esta_conectado():
             raise RuntimeError("USRP não está conectado. Chame ligar() primeiro")
 
-<<<<<<< HEAD
-        buffer   = np.zeros(n_amostras, dtype=np.complex64) #Esses valores representam a onda de rádio já convertida para banda-base pelo USRP.
-=======
         buffer   = np.zeros(n_amostras, dtype=np.complex64)
->>>>>>> feat/frontend-planning
         metadata = uhd.types.RXMetadata()
 
         self._status = USRPStatus.TRANSMITINDO
@@ -132,9 +118,5 @@ class USRPProvider:
     def get_freq_center(self) -> float:
         return self.usrp.get_rx_freq(self._canal)
 
-<<<<<<< HEAD
-    #Com o get_sample_rate conseguimos saber em quanto tempo conseguimos capturar a quantidade de amostras declaradas no controlPanel
-=======
->>>>>>> feat/frontend-planning
     def get_sample_rate(self) -> float:
         return self.usrp.get_rx_rate(self._canal)
