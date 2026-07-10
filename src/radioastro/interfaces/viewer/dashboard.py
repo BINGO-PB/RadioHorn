@@ -9,6 +9,7 @@ from datetime import datetime
 import numpy as np
 import panel as pn
 import holoviews as hv
+from radioastro.interfaces.viewer.design_system import apply_plot_theme
 
 pn.extension(notifications=True)
 hv.extension("bokeh")
@@ -143,7 +144,7 @@ class Dashboard:
                 color="lightskyblue", alpha=0.4, line_width=1
             )
             curve_avg = hv.Curve((freqs, avg), "Frequência (MHz)", "Potência (dB)", label="Integrado").opts(
-                color="#00a8cc", line_width=2.5
+                color="#06b6d4", line_width=2.5
             )
             return (curve_live * curve_avg).opts(
                 title="Espectro de Potência (Linha de Hidrogênio HI)",
@@ -152,7 +153,8 @@ class Dashboard:
                 height=300,
                 ylim=(-75, -20),
                 gridstyle={"grid_line_color": "#ececec"},
-                show_grid=True
+                show_grid=True,
+                hooks=[apply_plot_theme]
             )
 
         self.plot_spectrum = hv.DynamicMap(make_spectrum, streams=[self.spectrum_stream])
@@ -169,7 +171,8 @@ class Dashboard:
                 height=350,
                 title="Cachoeira (Waterfall) ao Vivo",
                 clim=(-70, -35),
-                xlim=(freqs[0], freqs[-1])
+                xlim=(freqs[0], freqs[-1]),
+                hooks=[apply_plot_theme]
             )
 
         self.plot_waterfall = hv.DynamicMap(make_waterfall, streams=[self.waterfall_stream])
@@ -180,12 +183,13 @@ class Dashboard:
             return hv.Curve((freqs, profile), "Frequência (MHz)", "Intensidade Média (dB)").opts(
                 color="#2ecc71",
                 line_width=1.5,
-                height=80,
+                height=140,
                 responsive=True,
                 yaxis=None,
                 xaxis=None,
                 title="Perfil Espectral Médio",
-                ylim=(-75, -20)
+                ylim=(-75, -20),
+                hooks=[apply_plot_theme]
             )
 
         self.plot_freq_profile = hv.DynamicMap(make_freq_profile, streams=[self.freq_profile_stream])
@@ -197,12 +201,13 @@ class Dashboard:
             return hv.Curve((profile, times), "Intensidade Média (dB)", "Tempo (s)").opts(
                 color="#e74c3c",
                 line_width=1.5,
-                width=110,
+                width=220,
                 height=350,
                 xaxis=None,
                 yaxis=None,
                 title="Média Temporal",
-                xlim=(-70, -35)
+                xlim=(-70, -35),
+                hooks=[apply_plot_theme]
             )
 
         self.plot_time_profile = hv.DynamicMap(make_time_profile, streams=[self.time_profile_stream])
@@ -309,22 +314,20 @@ class Dashboard:
         self.freq_profile_stream.send((self.freqs, freq_profile))
         self.time_profile_stream.send((self.time_stamps, time_profile))
 
-    def get_layout(self) -> pn.Row:
+    def get_layout(self) -> pn.Column:
         """Monta o layout da aba de Gráficos em Tempo Real."""
-        sidebar = pn.Card(
-            self.btn_toggle_stream,
-            pn.layout.Divider(),
-            self.window_slider,
-            self.stat_select,
-            self.cmap_select,
-            self.rfi_toggle,
-            pn.layout.Divider(),
-            self.btn_limpar,
-            title="Painel de Controle",
-            header_background="#2c3e50",
-            header_color="white",
-            collapsible=False,
-            width=320
+        # Painel de controle horizontal no topo
+        control_panel = pn.Card(
+            pn.Row(
+                pn.Column(self.btn_toggle_stream, self.btn_limpar, sizing_mode="stretch_width"),
+                pn.Column(self.window_slider, self.stat_select, sizing_mode="stretch_width"),
+                pn.Column(self.cmap_select, self.rfi_toggle, sizing_mode="stretch_width"),
+                sizing_mode="stretch_width"
+            ),
+            title="Controles de Visualização",
+            header_color="#f8fafc",
+            collapsible=True,
+            sizing_mode="stretch_width"
         )
 
         waterfall_row = pn.Row(
@@ -333,8 +336,8 @@ class Dashboard:
             sizing_mode="stretch_width"
         )
 
-        main_content = pn.Column(
-            pn.pane.Markdown("# Fluxo de Dados Científicos ao Vivo"),
+        layout = pn.Column(
+            control_panel,
             self.plot_spectrum,
             pn.layout.Divider(),
             self.plot_freq_profile,
@@ -342,4 +345,4 @@ class Dashboard:
             sizing_mode="stretch_width"
         )
 
-        return pn.Row(sidebar, main_content, sizing_mode="stretch_width")
+        return layout

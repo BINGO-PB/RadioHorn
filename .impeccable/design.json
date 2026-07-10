@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-06-27T00:15:00Z",
+  "title": "Design System: Minihorn SDR Viewer",
+  "extensions": {
+    "colorMeta": {
+      "primary": { "role": "primary", "displayName": "Cyan Activo" },
+      "success": { "role": "secondary", "displayName": "Verde Operacional" },
+      "danger": { "role": "tertiary", "displayName": "Alerta Vermelho" },
+      "neutral-bg": { "role": "neutral", "displayName": "Visor Profundo" },
+      "neutral-surface": { "role": "neutral", "displayName": "Vidro Fumê" },
+      "neutral-text": { "role": "neutral", "displayName": "Texto Puro" },
+      "neutral-muted": { "role": "neutral", "displayName": "Texto Mudo" }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Títulos das seções principais do console." },
+      "title": { "displayName": "Title", "purpose": "Títulos de abas e componentes." },
+      "body": { "displayName": "Body", "purpose": "Leitura primária de inputs." }
+    },
+    "shadows": [
+      { "name": "card-base", "value": "0 20px 40px rgba(0, 0, 0, 0.2)", "purpose": "Sombra estrutural do painel." },
+      { "name": "card-hover", "value": "0 30px 60px rgba(0, 0, 0, 0.3)", "purpose": "Elevação em foco." },
+      { "name": "focus-ring", "value": "0 0 0 4px rgba(6, 182, 212, 0.4)", "purpose": "Feedback ativo do teclado." }
+    ]
+  },
+  "components": [
+    {
+      "name": "Console Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Botão principal do painel SDR, responsivo e tátil.",
+      "html": "<button class=\"ds-btn-primary\">INICIAR MÓDULO</button>",
+      "css": ".ds-btn-primary { background: #06b6d4; color: #f8fafc; padding: 8px 16px; font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 600; font-size: 13px; border: none; border-radius: 8px; transition: all 0.2s ease-in-out; cursor: pointer; outline: none; } .ds-btn-primary:hover { background: #0891b2; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(6, 182, 212, 0.2); } .ds-btn-primary:active { transform: translateY(2px); box-shadow: 0 2px 4px rgba(0,0,0,0.2); } .ds-btn-primary:focus-visible { box-shadow: 0 0 0 4px rgba(6, 182, 212, 0.4); }"
+    },
+    {
+      "name": "Console Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Entrada numérica / texto translúcida de alto contraste.",
+      "html": "<input type=\"text\" class=\"ds-input\" placeholder=\"Graus (e.g., -7.23)\">",
+      "css": ".ds-input { background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(8px); border: 1px solid #334155; color: #f8fafc; border-radius: 8px; padding: 8px 12px; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 13px; transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1); outline: none; } .ds-input:focus { border-color: #06b6d4; } .ds-input:focus-visible { box-shadow: 0 0 0 4px rgba(6, 182, 212, 0.4); }"
+    },
+    {
+      "name": "Glassmorphism Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Módulo que abriga inputs sobre o mapa estelar sem perder o contexto.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-header\">Telemetria</div><div style=\"padding: 16px; color: #cbd5e1; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 13px;\">Tracking Ativo...</div></div>",
+      "css": ".ds-card { background: rgba(15, 23, 42, 0.4); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,0.2); overflow: hidden; transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1); } .ds-card:hover { box-shadow: 0 30px 60px rgba(0,0,0,0.3); transform: translateY(-2px); } .ds-card-header { background: #0f172a; border-bottom: 1px solid rgba(255,255,255,0.08); padding: 12px 16px; color: #f8fafc; font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 600; font-size: 14px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Console Científico Imersivo",
+    "overview": "O Minihorn SDR Viewer não é um aplicativo web genérico; é uma interface de operador de hardware. Ele bebe da fonte da instrumentação de ponta, adotando estética de ficção científica realista. A densidade de dados é alta, o contraste é priorizado para leitura noturna, e o fundo é um Slate escuro e translúcido que simula um visor de vidro.",
+    "keyCharacteristics": [
+      "Foco absoluto nos dados científicos e gráficos.",
+      "Glassmorphism estrutural (Blur + bordas sutis).",
+      "Respostas táteis através de sombras dinâmicas e transições suaves.",
+      "Temática Dark Mode Nativa e Imutável."
+    ],
+    "rules": [
+      { "name": "The Escuridão Absoluta Rule", "body": "Nunca utilize fundos brancos puros. Qualquer elemento que precise de contraste no painel de controle escuro usará opacidade ou iluminação.", "section": "colors" },
+      { "name": "The Dados Primeiro Rule", "body": "Sem fontes display ornamentais. A tipografia está ali para renderizar Ascensão Reta e Declinação em milissegundos.", "section": "typography" },
+      { "name": "The Glass-Console Rule", "body": "A profundidade não é feita por cor sólida sobre cor sólida, mas sim por desfoque ótico sobre o cenário.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do manter as animações e transições curtas e objetivas (100-250ms máximo).",
+      "Do tratar os dados do radiotelescópio como a peça principal do layout.",
+      "Do assegurar o foco nativo (focus-visible) para o operador."
+    ],
+    "donts": [
+      "Don't usar emojis em labels, botões ou títulos.",
+      "Don't usar layouts de Bootstrap ou painéis genéricos.",
+      "Don't usar border-left maior que 1px como marca decorativa."
+    ]
+  }
+}

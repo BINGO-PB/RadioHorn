@@ -14,7 +14,7 @@ import queue
 from typing import Optional
 
 import numpy as np
-from gnuradio import blocks, fft, gr, uhd
+from gnuradio import blocks, fft, gr, uhd, zeromq
 
 from .dummy_source import DummySource
 from .queue_sink import QueueSink
@@ -160,6 +160,17 @@ class Spectrometer(gr.top_block):
             self.fft_size, self.queue, self.sample_rate, self.integration
         )
 
+        # Sink ZMQ para streaming ao vivo
+        self.zmq_pub_sink = zeromq.pub_sink(
+            gr.sizeof_short * self.fft_size,  
+            1,                                 
+            "tcp://*:5555",                   
+            100,                              
+            False,                            
+            -1,                               
+            ""                                
+        )
+
         # Conectar todos os blocos
         self._connect_blocks()
 
@@ -173,6 +184,7 @@ class Spectrometer(gr.top_block):
         self.connect(self.scale, self.log)
         self.connect(self.log, self.to_short)
         self.connect(self.to_short, self.queue_sink)
+        self.connect(self.to_short, self.zmq_pub_sink)
 
     def get_sample_rate(self) -> float:
         """Retorna a taxa de amostragem atual."""

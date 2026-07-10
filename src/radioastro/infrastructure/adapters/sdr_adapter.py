@@ -3,7 +3,6 @@ try:
     import uhd
 except ImportError:
     uhd = None
-
 from enum import Enum
 
 
@@ -97,7 +96,7 @@ class USRPProvider:
         if not self.esta_conectado():
             raise RuntimeError("USRP não está conectado. Chame ligar() primeiro")
 
-        buffer   = np.zeros(n_amostras, dtype=np.complex64)
+        buffer   = np.zeros(n_amostras, dtype=np.complex64) #Esses valores representam a onda de rádio já convertida para banda-base pelo USRP.
         metadata = uhd.types.RXMetadata()
 
         self._status = USRPStatus.TRANSMITINDO
@@ -118,5 +117,6 @@ class USRPProvider:
     def get_freq_center(self) -> float:
         return self.usrp.get_rx_freq(self._canal)
 
+    #Com o get_sample_rate conseguimos saber em quanto tempo conseguimos capturar a quantidade de amostras declaradas no controlPanel
     def get_sample_rate(self) -> float:
         return self.usrp.get_rx_rate(self._canal)
