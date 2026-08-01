@@ -1,140 +1,51 @@
-alabaster==1.0.0
-annotated-types==0.7.0
-ast_serialize==0.5.0
-astropy @ file:///C:/Users/task_177184289160924/croot/astropy_1771842992248/work
-astropy-iers-data @ file:///C:/Users/task_178049000661466/croot/astropy-iers-data_1780490251465/work
-astroquery==0.4.11
-babel==2.18.0
-backports.tarfile==1.2.0
-beautifulsoup4==4.14.3
-black==26.5.1
-bokeh @ file:///C:/Users/task_176771883766020/croot/bokeh_1767718953268/work
-brotlicffi @ file:///C:/miniconda3/conda-bld/brotlicffi_1764961370587/work
-certifi==2026.5.20
-cffi @ file:///C:/miniconda3/conda-bld/cffi_1761832792265/work
-cfgv==3.5.0
-charset-normalizer==3.4.7
-click @ file:///C:/miniconda3/conda-bld/click_1764332359426/work
-cloudpickle @ file:///C:/miniconda3/conda-bld/cloudpickle_1764930545936/work
-colorama @ file:///C:/ci_311/colorama_1676422310965/work
-colorcet==3.2.1
-contourpy @ file:///C:/miniconda3/conda-bld/contourpy_1763643940930/work
-coverage==7.14.1
-cycler @ file:///C:/Users/task_176606795187315/croot/cycler_1766068055927/work
-dask @ file:///C:/Users/task_177494883587349/croot/dask-core_1774948943432/work
-distlib==0.4.1
-distributed @ file:///C:/Users/task_177495259268820/croot/distributed_1774952694114/work
-docutils==0.22.4
-filelock==3.29.1
-flake8==7.3.0
-fonttools @ file:///C:/Users/task_177425651858234/croot/fonttools_1774256593156/work
-fsspec @ file:///C:/Users/task_178040200665237/croot/fsspec_1780402956356/work
-greenlet==3.5.1
-h5py==3.16.0
-HeapDict @ file:///Users/ktietz/demo/mc3/conda-bld/heapdict_1630598515714/work
-holoviews==1.22.1
-html5lib==1.1
-identify==2.6.19
-idna==3.18
-imagesize==2.0.0
-importlib_metadata @ file:///C:/Users/task_177209711990352/croot/importlib_metadata-suite_1772097185590/work
-iniconfig==2.3.0
-isort==8.0.1
-jaraco.classes==3.4.0
-jaraco.context==6.1.2
-jaraco.functools==4.5.0
-Jinja2 @ file:///C:/b/abs_920kup4e6u/croot/jinja2_1741711580669/work
-jplephem==2.24
-keyring==25.7.0
-kiwisolver @ file:///C:/miniconda3/conda-bld/kiwisolver_1764159382796/work
-librt==0.11.0
-linkify-it-py==2.1.0
-lmdb @ file:///C:/miniconda3/conda-bld/python-lmdb_1764243855074/work
-locket @ file:///C:/ci_311/locket_1676428325082/work
-lz4 @ file:///C:/miniconda3/conda-bld/lz4_1762954208591/work
-Markdown==3.10.2
-markdown-it-py==4.2.0
-MarkupSafe @ file:///C:/b/abs_a0ma7ge0jc/croot/markupsafe_1738584052792/work
-matplotlib==3.10.9
-mccabe==0.7.0
-mdit-py-plugins==0.6.1
-mdurl==0.1.2
-mkl-service==2.5.2
-mkl_fft @ file:///C:/Users/task_177730052050983/croot/mkl_fft_1777300602908/work
-mkl_random @ file:///C:/miniconda3/conda-bld/mkl_random_1761593150425/work
-more-itertools==11.1.0
-msgpack @ file:///C:/b/abs_4b3t4uhz3r/croot/msgpack-python_1750958631084/work
-mypy==2.1.0
-mypy_extensions==1.1.0
-myst-parser==5.1.0
-narwhals==2.22.1
-nh3==0.3.5
-nodeenv==1.10.0
-numpy @ file:///C:/Users/task_178034591057081/croot/numpy_and_numpy_base_1780346079163/work/dist/numpy-2.4.6-cp311-cp311-win_amd64.whl#sha256=9501c2a46e9ccccb98ecbd21aa6a17a625993614e227c6e4cca63c4166c16876
-packaging==26.0
-pandas @ file:///C:/Users/task_178007176709004/croot/pandas_1780071914522/work
-panel==1.9.3
-panel-material-ui==0.12.0
-param==2.4.0
-partd @ file:///C:/b/abs_e1k4ow1dv4/croot/partd_1736803443606/work
-pathspec==1.1.1
-pillow @ file:///C:/b/abs_b50vowcrzo/croot/pillow_1738010273782/work
-platformdirs==4.10.0
-pluggy==1.6.0
-pre_commit==4.6.0
-psutil @ file:///C:/miniconda3/conda-bld/psutil_1761896536656/work
-pyarrow @ file:///C:/Users/task_177557219198254/croot/pyarrow_1775572629232/work/python
-pycodestyle==2.14.0
-pycparser @ file:///C:/Users/task_177495971060608/croot/pycparser_1774959807716/work
-pydantic==2.13.4
-pydantic_core==2.46.4
-pyerfa @ file:///C:/miniconda3/conda-bld/pyerfa_1764838132241/work
-pyflakes==3.4.0
-Pygments==2.20.0
-pyparsing @ file:///C:/miniconda3/conda-bld/pyparsing_1763973807786/work
-PySocks @ file:///C:/miniconda3/conda-bld/pysocks_1761753028158/work
-pytest==9.0.3
-pytest-cov==7.1.0
-python-dateutil @ file:///C:/b/abs_3au_koqnbs/croot/python-dateutil_1716495777160/work
-python-discovery==1.4.0
-pytokens==0.4.1
-pyviz_comms==3.0.6
-pyvo==1.9.0
-pywin32-ctypes==0.2.3
-PyYAML @ file:///C:/miniconda3/conda-bld/pyyaml_1763465512847/work
-requests==2.34.2
-roman-numerals==4.1.0
-scipy @ file:///C:/Users/task_177627760864069/croot/scipy_1776277716744/work/dist/scipy-1.17.1-cp311-cp311-win_amd64.whl#sha256=1f66ce922ca8c2ce42275b9e9f2edaee63373304c9e7a123c79294e2d50ff230
-sgp4==2.25
-six @ file:///C:/b/abs_149wuyuo1o/croot/six_1744271521515/work
-skyfield==1.54
-snowballstemmer==3.1.1
-sortedcontainers @ file:///tmp/build/80754af9/sortedcontainers_1623949099177/work
-soupsieve==2.8.4
-Sphinx==9.0.4
-sphinx_rtd_theme==3.1.0
-sphinxcontrib-applehelp==2.0.0
-sphinxcontrib-devhelp==2.0.0
-sphinxcontrib-htmlhelp==2.1.0
-sphinxcontrib-jquery==4.1
-sphinxcontrib-jsmath==1.0.1
-sphinxcontrib-qthelp==2.0.0
-sphinxcontrib-serializinghtml==2.0.0
-SQLAlchemy==2.0.50
-sqlmodel==0.0.38
-tblib @ file:///C:/Users/task_176830988717746/croot/tblib_1768310005620/work
-toolz @ file:///C:/miniconda3/conda-bld/toolz_1764677733297/work
-tornado @ file:///C:/Users/task_177430354887534/croot/tornado_1774303656328/work
-tqdm==4.68.1
-typing-inspection==0.4.2
-typing_extensions==4.15.0
-tzdata @ file:///home/task_177806041933677/croot/python-tzdata_1778060738968/work
-uc-micro-py==2.0.0
-urllib3 @ file:///C:/Users/task_177853588401322/croot/urllib3_1778536216654/work
-virtualenv==21.4.2
-webencodings==0.5.1
-win_inet_pton @ file:///C:/miniconda3/conda-bld/win_inet_pton_1761746278197/work
-xarray @ file:///C:/Users/task_178042420266295/croot/xarray_1780424587952/work
-xyzservices @ file:///C:/Users/task_177678306083986/croot/xyzservices_1776783184045/work
-zict @ file:///C:/miniconda3/conda-bld/zict_1764604399142/work
-zipp @ file:///C:/miniconda3/conda-bld/zipp_1763977875991/work
+# Core & Scientific Dependencies
+numpy>=1.21.0
+scipy>=1.8.0
+astropy>=5.0.0
+astropy-iers-data
+astroquery>=0.4.6
+skyfield>=1.54
+sgp4>=2.20
+jplephem>=2.20
+h5py>=3.6.0
+xarray>=0.20.0
+dask>=2022.1.0
+distributed>=2022.1.0
+pandas>=1.4.0
+pyarrow>=10.0.0
+
+# Web Application & Visualization
+bokeh>=2.4.0,<3.5.0
+panel>=0.14.0
+holoviews>=1.14.0
+colorcet>=3.0.0
+matplotlib>=3.5.0
+panel-material-ui>=0.12.0
+param>=2.0.0
+pyviz_comms>=2.2.0
+
+# Data Validation & Utilities
+pydantic>=2.0.0
+pydantic_core>=2.0.0
+pyyaml>=6.0
+tqdm>=4.62.0
+click>=8.0.0
+requests>=2.28.0
+urllib3>=1.26.0
+packaging>=21.0
+cloudpickle>=2.0.0
+
+# Development & Testing
+pytest>=7.0.0
+pytest-cov>=4.0.0
+black>=23.0.0
+flake8>=6.0.0
+isort>=5.10.0
+mypy>=1.0.0
+pre-commit>=3.0.0
+coverage>=7.0.0
+
+# Documentation
+sphinx>=5.0.0
+sphinx-rtd-theme>=1.0.0
+myst-parser>=0.18.0

@@ -1,4 +1,4 @@
-# Python
+# Python & Byte-code
 __pycache__/
 *.py[cod]
 *$py.class
@@ -14,11 +14,11 @@ lib/
 lib64/
 parts/
 sdist/
-var/
 wheels/
 *.egg-info/
 .installed.cfg
 *.egg
+MANIFEST
 
 # Virtual environments
 venv/
@@ -27,51 +27,39 @@ ENV/
 .venv/
 .env/
 
-# IDEs
+# IDEs & OS
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
+.DS_Store
+Thumbs.db
 
-# Data files
+# Data & Large Files
 *.h5
 *.hdf5
 data/*.h5
 data/*.hdf5
+de421.bsp
 
-# Logs
+# Logs & Debug
 *.log
 logs/
-
-# OS
-.DS_Store
-Thumbs.db
-
-# GNU Radio
-*.pyc
-*.pyo
-
-# Jupyter Notebooks
-.ipynb_checkpoints/
-
-# USRP/UHD specific
 usrp_*.log
+sysinfo.txt
+panel.log
 
-# Temporary files
+# Temporary & Test outputs
 tmp/
 temp/
 *.tmp
-
-# Coverage reports
+.pytest_cache/
+.tox/
 htmlcov/
 .coverage
 .coverage.*
 coverage.xml
 
-# Testing
-.pytest_cache/
-.tox/
-
-_*
-Miniconda3-latest-Linux-x86_64.sh
+# Local Agent / AI metadata (if untracked)
+skills-lock.json
