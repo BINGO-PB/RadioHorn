@@ -10,8 +10,9 @@ Copyright (c) 2026 BINGO Collaboration
 Last modified: 2026-03-06
 """
 
+import contextlib
 import queue
-from typing import Any, List
+from typing import Any
 
 import numpy as np
 from gnuradio import gr
@@ -52,7 +53,7 @@ class QueueSink(gr.sync_block):
         # Calcular amostras por espectro para timestamp
         self.samples_per_spectrum = nchan * integration
 
-    def work(self, input_items: List[np.ndarray], output_items: Any) -> int:
+    def work(self, input_items: list[np.ndarray], output_items: Any) -> int:
         """
         Processa items de entrada e os envia para a queue.
 
@@ -81,12 +82,8 @@ class QueueSink(gr.sync_block):
             total_samples = vec_index * self.samples_per_spectrum
             timestamp = total_samples / self.sample_rate
 
-            try:
-                # Enviar (timestamp, dados) para a queue
+            with contextlib.suppress(queue.Full):
                 # copy() garante que os dados são independentes do buffer GNU Radio
                 self.queue.put_nowait((timestamp, vec.copy()))
-            except queue.Full:
-                # Queue cheia - descartar dados (política não-bloqueante)
-                pass
 
         return len(data)

@@ -1,0 +1,1 @@
+"""Tipos compartilhados do domínio."""

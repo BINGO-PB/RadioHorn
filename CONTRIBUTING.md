@@ -1,134 +1,70 @@
-# Contributing to Minihorn
+# Contribuindo com o Minihorn
 
-Obrigado pelo interesse em contribuir para o Minihorn! Este guia orienta como contribuir efetivamente para o projeto.
+## Ambiente
 
-## Como Contribuir
-
-### 1. Configuração do Ambiente de Desenvolvimento
+O projeto usa **uv**. Não instale com `pip -e .`: o ambiente depende dos
+repositórios irmãos `rfstream` e `bingo_sdhdf`.
 
 ```bash
-# Clone o repositório
-git clone https://github.com/barosil/Minihorn.git
 cd Minihorn
-
-# Crie um ambiente virtual
-python3 -m venv .venv
-source .venv/bin/activate  # Linux/macOS
-# ou
-.venv\Scripts\activate     # Windows
-
-# Instale em modo de desenvolvimento com dependências completas
-pip install -e .[dev]
-
-# Configure os pre-commit hooks
-pre-commit install
+./scripts/bootstrap.sh
+# ou, se os irmãos já existem:
+uv sync
 ```
 
-### 2. Estrutura do Projeto
+Requisitos: Python 3.11–3.13 e `uv >= 0.9`.
 
-```
-Minihorn/
-├── src/radioastro/         # Código fonte principal
-│   ├── domain/             # Entidades e modelos de domínio
-│   ├── application/        # Orquestração e casos de uso
-│   ├── infrastructure/     # Adaptadores de hardware (USRP), HDF5 e ZMQ
-│   └── interfaces/         # Visualizador científico (Panel + HoloViews)
-├── tests/                  # Suíte de testes automatizados
-├── notebooks/              # Jupyter notebooks para análise e prototipação
-├── pyproject.toml          # Configuração de build e dependências
-├── requirements.txt        # Dependências OS-agnósticas
-└── MANIFEST.in             # Manifesto de empacotamento
-```
-
-### 3. Convenções de Código
-
-- **Estilo**: Use `snake_case` para funções, variáveis e arquivos
-- **Formatação**: Black (configurado para linha de 88 caracteres)
-- **Imports**: `isort` para organização automática de imports
-- **Linting**: `flake8` para verificação de qualidade de código
-- **Tipagem**: `mypy` para verificação de tipos estáticos
-
-### 4. Fluxo de Desenvolvimento
-
-1. **Crie uma Issue** descrevendo a mudança ou problema
-2. **Fork / Branch** e crie uma branch de trabalho:
-   ```bash
-   git checkout -b feature/nova-funcionalidade
-   # ou
-   git checkout -b fix/correcao-bug
-   ```
-
-3. **Implemente suas mudanças**:
-   - Escreva código seguindo as convenções
-   - Adicione testes automatizados em `tests/` para novas funcionalidades
-   - Atualize a documentação se necessário
-
-4. **Execute as verificações de qualidade localmente**:
-   ```bash
-   # Executar suíte de testes
-   pytest tests/ -v
-   
-   # Formatação e linting
-   black src/ tests/
-   isort src/ tests/
-   flake8 src/ tests/
-   mypy src/
-   
-   # Verificação completa com pre-commit
-   pre-commit run --all-files
-   ```
-
-5. **Commit das mudanças**:
-   ```bash
-   git add .
-   git commit -m "feat: adiciona nova funcionalidade X"
-   ```
-
-6. **Push e Pull Request**:
-   ```bash
-   git push origin feature/nova-funcionalidade
-   ```
-
-### 5. Tipos de Commit
-
-Utilize a convenção de **Conventional Commits**:
-
-- `feat:` Nova funcionalidade
-- `fix:` Correção de bug
-- `docs:` Mudanças apenas na documentação
-- `test:` Adição ou correção de testes
-- `refactor:` Refatoração sem alterar comportamento externo
-- `perf:` Melhorias de performance
-- `ci:` Mudanças na integração contínua (CI/CD)
-- `deps:` Atualizações de dependências
-- `chore:` Tarefas de manutenção ou configuração
-
-### 6. Executando os Testes
+## Comandos
 
 ```bash
-# Todos os testes
-pytest
-
-# Apenas testes unitários
-pytest -m "not integration and not hardware"
-
-# Com cobertura de código
-pytest --cov=radioastro --cov-report=html
-
-# Teste específico
-pytest tests/test_planning.py
+uv run radioastro-viewer        # console em http://localhost:5006
+uv run pytest                   # suíte completa
+uv run pytest -m "not integration and not hardware"
+uv run pytest --cov=radioastro --cov-report=html
+uv run ruff check src/radioastro tests
+uv run ruff format src/radioastro tests
+uv run pre-commit run --all-files
 ```
 
-### 7. Documentação
+## Convenções
 
-- Use docstrings legíveis em todas as funções e classes públicas
-- Mantenha o `README.md` atualizado com novos parâmetros ou comandos
-- Documente novas APIs ou modificações em arquitetura
+- `snake_case` para funções, variáveis e arquivos.
+- `ruff` para lint e formatação (linha 100); `black`/`isort` continuam no
+  pre-commit para compatibilidade.
+- Tipos em todas as funções públicas (`mypy`, Python 3.11).
+- O domínio não importa `panel`, `holoviews` nem `rfstream`; essas dependências
+  ficam nos adaptadores e na interface.
+- Dados científicos passam por `SdhdfRecorder`/`SdhdfProvider`; não crie um
+  segundo layout HDF5.
+- Toda observação deve terminar com `UTC_END` e `OBSERVATION_STATUS` (o
+  `SdhdfRecorder.close()` faz isso; use `status="aborted"` em falha).
 
-### 8. Licença e Direitos
+## Fluxo
 
-Ao contribuir para o Minihorn, você concorda que suas contribuições serão licenciadas sob a mesma [Licença MIT](LICENSE) do repositório.
+1. Crie uma issue descrevendo a mudança.
+2. Branch a partir de `main` (ou do branch de integração corrente):
+   `git checkout -b feat/minha-mudanca`.
+3. Implemente com testes (unitário para domínio; `@pytest.mark.integration`
+   para o caminho `fake://` → SDHDF).
+4. Rode `uv run ruff check` e `uv run pytest`.
+5. Commit em Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`,
+   `test:`, `chore:`).
+6. Abra o PR usando o template em `.github/`.
 
----
+## Atualizando os irmãos
 
-*Desenvolvido pela BINGO Collaboration - 2026*
+Os commits de `rfstream` e `bingo_sdhdf` estão fixados em
+`scripts/bootstrap.sh` e no workflow de CI. Para subir de versão:
+
+```bash
+./scripts/bootstrap.sh --update
+# ajuste o commit em scripts/bootstrap.sh e .github/workflows/ci-cd.yml
+uv lock
+uv run pytest
+```
+
+## Licença
+
+Ao contribuir você concorda com a licença MIT deste repositório. `rfstream` é
+MIT e `bingo_sdhdf` é BSD-3-Clause; mudanças neles devem ser feitas nos
+respectivos repositórios.

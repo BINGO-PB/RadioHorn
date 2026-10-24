@@ -39,9 +39,18 @@ Thumbs.db
 # Data & Large Files
 *.h5
 *.hdf5
+*.hdf
 data/*.h5
 data/*.hdf5
+data/*.hdf
+# A efeméride é versionada explicitamente:
 de421.bsp
+!data/skyfield/de421.bsp
+
+# uv / build
+.venv/
+uv.lock.bak
+*.egg-info/
 
 # Logs & Debug
 *.log

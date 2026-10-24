@@ -6,7 +6,6 @@ Não sabe de hardware específico, não sabe de arquivos HDF5.
 
 from __future__ import annotations
 
-import asyncio
 import importlib
 import importlib.util
 import logging

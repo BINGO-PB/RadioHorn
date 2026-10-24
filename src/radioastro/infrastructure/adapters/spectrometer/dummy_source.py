@@ -3,7 +3,6 @@ Fonte sintética simplificada para testes do espectrômetro Minihorn.
 Versão simplificada que evita problemas com blocks.add_cc de múltiplas entradas.
 """
 
-from typing import Optional
 
 import numpy as np
 from gnuradio import analog, blocks, gr
@@ -21,7 +20,7 @@ class DummySource(gr.hier_block2):
         center_freq: float = 1.42e9,
         noise_power: float = -60,
         enable_rfi: bool = True,
-        seed: Optional[int] = None,
+        seed: int | None = None,
     ):
         gr.hier_block2.__init__(
             self,

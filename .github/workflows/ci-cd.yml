@@ -2,135 +2,91 @@ name: CI/CD
 
 on:
   push:
-    branches: [ main, develop ]
+    branches: [main, develop, LB_integration_rfstream]
   pull_request:
-    branches: [ main ]
+    branches: [main, develop]
   release:
-    types: [ published ]
+    types: [published]
+
+env:
+  RFSTREAM_COMMIT: 9cb41708d36ef69007713eb8b0f1fc0123378103
+  BINGO_SDHDF_COMMIT: bf333545153ba15f756d3c1c414d6ea84d4e97f4
 
 jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.8", "3.9", "3.10", "3.11"]
+        python-version: ["3.11", "3.12", "3.13"]
 
     steps:
-    - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-    - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v4
-      with:
-        python-version: ${{ matrix.python-version }}
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
 
-    - name: Cache pip packages
-      uses: actions/cache@v3
-      with:
-        path: ~/.cache/pip
-        key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements*.txt', '**/pyproject.toml') }}
-        restore-keys: |
-          ${{ runner.os }}-pip-
+      - name: Clone workspace siblings (rfstream, bingo_sdhdf)
+        run: |
+          git clone https://github.com/BINGO-PB/rfstream ../rfstream
+          git -C ../rfstream checkout "$RFSTREAM_COMMIT"
+          git clone https://github.com/BINGO-PB/bingo_sdhdf ../bingo_sdhdf
+          git -C ../bingo_sdhdf checkout "$BINGO_SDHDF_COMMIT"
 
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        python -m pip install build pytest pytest-cov pytest-xdist
-        python -m pip install -e .[dev]
+      - name: Sync environment
+        run: uv sync --frozen
 
-    - name: Lint with flake8
-      run: |
-        flake8 src/ tests/
-      continue-on-error: true
+      - name: Lint
+        run: uv run ruff check src/radioastro tests
 
-    - name: Format check with black
-      run: |
-        black --check src/ tests/
-      continue-on-error: true
+      - name: Test with coverage
+        run: uv run pytest --cov=radioastro --cov-report=xml --cov-report=term-missing
 
-    - name: Import sorting check with isort
-      run: |
-        isort --check-only src/ tests/
-      continue-on-error: true
-
-    - name: Type checking with mypy
-      run: |
-        mypy src/
-      continue-on-error: true
-
-    - name: Test with pytest
-      run: |
-        pytest tests/ -v --cov=minihorn --cov-report=xml --cov-report=term-missing
-
-    - name: Upload coverage reports
-      if: matrix.python-version == '3.10'
-      uses: codecov/codecov-action@v3
-      with:
-        file: ./coverage.xml
-        fail_ci_if_error: false
+      - name: Upload coverage
+        if: matrix.python-version == '3.12'
+        uses: codecov/codecov-action@v4
+        with:
+          file: ./coverage.xml
+          fail_ci_if_error: false
 
   pre-commit:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-python@v4
-      with:
-        python-version: "3.10"
-    - name: Install pre-commit
-      run: |
-        python -m pip install pre-commit
-        pre-commit install
-    - name: Run pre-commit hooks
-      run: pre-commit run --all-files
-      continue-on-error: true
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Clone workspace siblings
+        run: |
+          git clone https://github.com/BINGO-PB/rfstream ../rfstream
+          git -C ../rfstream checkout "$RFSTREAM_COMMIT"
+          git clone https://github.com/BINGO-PB/bingo_sdhdf ../bingo_sdhdf
+          git -C ../bingo_sdhdf checkout "$BINGO_SDHDF_COMMIT"
+      - run: uv sync --frozen
+      - run: uv run pre-commit run --all-files
+        continue-on-error: true
 
   build:
     needs: [test, pre-commit]
     runs-on: ubuntu-latest
     if: github.event_name == 'release'
-    
     steps:
-    - uses: actions/checkout@v4
-    - name: Set up Python
-      uses: actions/setup-python@v4
-      with:
-        python-version: "3.10"
-    
-    - name: Install build dependencies
-      run: |
-        python -m pip install --upgrade pip
-        python -m pip install build twine
-    
-    - name: Build package
-      run: python -m build
-    
-    - name: Check package
-      run: twine check dist/*
-    
-    - name: Upload to PyPI
-      if: github.event_name == 'release'
-      env:
-        TWINE_USERNAME: __token__
-        TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
-      run: twine upload dist/*
-
-  security:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v4
-    - name: Set up Python
-      uses: actions/setup-python@v4
-      with:
-        python-version: "3.10"
-    
-    - name: Install security tools
-      run: |
-        python -m pip install bandit safety
-        python -m pip install -e .
-    
-    - name: Run bandit security linter
-      run: bandit -r src/
-      continue-on-error: true
-    
-    - name: Check dependencies for vulnerabilities
-      run: safety check
-      continue-on-error: true
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          git clone https://github.com/BINGO-PB/rfstream ../rfstream
+          git -C ../rfstream checkout "$RFSTREAM_COMMIT"
+          git clone https://github.com/BINGO-PB/bingo_sdhdf ../bingo_sdhdf
+          git -C ../bingo_sdhdf checkout "$BINGO_SDHDF_COMMIT"
+      - run: uv build
+      - run: uv run --with twine twine check dist/*
+      - name: Upload to PyPI
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+        run: uv run --with twine twine upload dist/*

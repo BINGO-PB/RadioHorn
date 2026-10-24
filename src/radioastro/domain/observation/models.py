@@ -1,11 +1,12 @@
-from pydantic import BaseModel, field_validator
 from astropy.time import Time
+from pydantic import BaseModel, field_validator
 
-class Observer(BaseModel): 
+
+class Observer(BaseModel):
     """
     Representação do Observer com seus devido atributos
     """
-    
+
     lat: float
     lon: float
     height: float

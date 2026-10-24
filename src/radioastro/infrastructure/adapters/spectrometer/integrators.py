@@ -38,26 +38,24 @@ class IntegrateByTime(gr.sync_block):
 
     def __init__(
         self,
-        vec_length:    int   = 1024,
+        vec_length: int = 1024,
         t_integration: float = 1.0,
-        n_inputs:      int   = 1,
+        n_inputs: int = 1,
     ):
         gr.sync_block.__init__(
             self,
             name="IntegrateByTime",
-            in_sig  = [(np.float32, vec_length)] * n_inputs,
-            out_sig = [(np.float32, vec_length)] * n_inputs + [np.uint16, np.float32],
+            in_sig=[(np.float32, vec_length)] * n_inputs,
+            out_sig=[(np.float32, vec_length)] * n_inputs + [np.uint16, np.float32],
         )
         logger.debug("Inicializando IntegrateByTime")
 
-        self.vec_length    = vec_length
+        self.vec_length = vec_length
         self.t_integration = t_integration
-        self.n_inputs      = n_inputs
-        self._start        = perf_counter_ns()
-        self.n_int         = 0
-        self.sum_buffers   = [
-            np.zeros(vec_length, dtype=np.float32) for _ in range(n_inputs)
-        ]
+        self.n_inputs = n_inputs
+        self._start = perf_counter_ns()
+        self.n_int = 0
+        self.sum_buffers = [np.zeros(vec_length, dtype=np.float32) for _ in range(n_inputs)]
 
     def work(self, input_items, output_items) -> int:
         elapsed = 0
@@ -74,12 +72,12 @@ class IntegrateByTime(gr.sync_block):
             output_items[i][:] = self.sum_buffers[i]
 
         # Emite metadados nas saídas extras
-        output_items[self.n_inputs][:]     = np.array(self.n_int,  dtype=np.uint16)
-        output_items[self.n_inputs + 1][:] = np.array(elapsed,     dtype=np.float32)
+        output_items[self.n_inputs][:] = np.array(self.n_int, dtype=np.uint16)
+        output_items[self.n_inputs + 1][:] = np.array(elapsed, dtype=np.float32)
 
         # Reseta timer e buffers
-        self._start      = perf_counter_ns()
-        self.n_int       = 0
+        self._start = perf_counter_ns()
+        self.n_int = 0
         self.sum_buffers = [
             np.zeros(self.vec_length, dtype=np.float32) for _ in range(self.n_inputs)
         ]
@@ -107,44 +105,40 @@ class FixedTimeIntegrator(gr.basic_block):
 
     def __init__(
         self,
-        vec_length:    int   = 1024,
+        vec_length: int = 1024,
         t_integration: float = 1.0,
-        sample_rate:   float = 20e6,
-        intype               = float,
-        n_inputs:      int   = 1,
-        timezone:      str   = "America/Recife",
+        sample_rate: float = 20e6,
+        intype=float,
+        n_inputs: int = 1,
+        timezone: str = "America/Recife",
     ):
         # Resolve tipo de dado
-        if intype == complex:
+        if intype is complex:
             self.datatype = np.complex64
-        elif intype == float:
+        elif intype is float:
             self.datatype = np.float32
-        elif intype == int:
+        elif intype is int:
             self.datatype = np.int32
         else:
             raise ValueError(f"Tipo não suportado: {intype}")
 
         gr.basic_block.__init__(
             self,
-            name    = "FixedTimeIntegrator",
-            in_sig  = n_inputs * [(self.datatype, vec_length)],
-            out_sig = n_inputs * [(self.datatype, vec_length)],
+            name="FixedTimeIntegrator",
+            in_sig=n_inputs * [(self.datatype, vec_length)],
+            out_sig=n_inputs * [(self.datatype, vec_length)],
         )
 
-        self.vec_length    = vec_length
+        self.vec_length = vec_length
         self.t_integration = t_integration
-        self.sample_rate   = sample_rate
-        self.n_inputs      = n_inputs
-        self.n_int         = 0
-        self._start        = perf_counter_ns()
+        self.sample_rate = sample_rate
+        self.n_inputs = n_inputs
+        self.n_int = 0
+        self._start = perf_counter_ns()
 
         # Timestamp de início em UTC
         tz = pytz.timezone(timezone)
-        self.start_time = (
-            tz.localize(datetime.now())
-            .astimezone(pytz.utc)
-            .replace(tzinfo=None)
-        )
+        self.start_time = tz.localize(datetime.now()).astimezone(pytz.utc).replace(tzinfo=None)
 
         # Porta de saída de mensagem PMT
         self.message_port_register_out(pmt.intern("trigger"))
@@ -158,28 +152,28 @@ class FixedTimeIntegrator(gr.basic_block):
         # Acumula até atingir o tempo de integração
         while elapsed < self.t_integration:
             output_items[:][:] += np.sum(input_items[:], axis=1)
-            self.n_int  += 1
+            self.n_int += 1
             elapsed = (perf_counter_ns() - self._start) / 1e9
 
         # Emite mensagem PMT com metadados
         msg = self._montar_mensagem_pmt(
-            keys   = ["start",                    "elapsed", "n_int"],
-            values = [self.start_time.timestamp(), elapsed,   self.n_int],
-            types  = ["float",                    "float",   "int"],
+            keys=["start", "elapsed", "n_int"],
+            values=[self.start_time.timestamp(), elapsed, self.n_int],
+            types=["float", "float", "int"],
         )
         self.message_port_pub(pmt.intern("trigger"), msg)
 
         # Reseta timer
         self._start = perf_counter_ns()
-        self.n_int  = 0
+        self.n_int = 0
 
         return len(output_items[0][:]) * self.n_inputs
 
     def _montar_mensagem_pmt(
         self,
-        keys:   list[str],
+        keys: list[str],
         values: list,
-        types:  list[str],
+        types: list[str],
     ) -> pmt.pmt_t:
         """Monta dicionário PMT com os metadados da integração."""
         msg = pmt.make_dict()

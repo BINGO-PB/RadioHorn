@@ -165,37 +165,37 @@ body, .bk-root, .bk-root label, .bk-root span, .bk-root .bk-slider-title, .bk-ro
 def apply_plot_theme(plot, element) -> None:
     """Hook do HoloViews para aplicar o tema Slate Dark nas figuras do Bokeh."""
     fig = plot.state
-    
+
     # Cores de Fundo (Weightless/Translúcido para o Antigravity UI)
     fig.background_fill_color = None # Transparente para herdar o fundo de vidro
     fig.border_fill_color = None     # Transparente para herdar o fundo de vidro
     fig.outline_line_color = "rgba(255, 255, 255, 0.1)"
-    
+
     # Linhas de Grade
     for grid in fig.grid:
         grid.grid_line_color = "#1e293b" # Slate 800
         grid.grid_line_alpha = 0.4
-        
+
     # Eixos e Rótulos
     for axis in fig.axis:
         axis.axis_label_text_font = "Plus Jakarta Sans"
         axis.axis_label_text_color = "#cbd5e1" # Slate 300 (mais contraste)
         axis.axis_label_text_font_style = "normal"
-        
+
         axis.major_label_text_font = "Plus Jakarta Sans"
         axis.major_label_text_color = "#94a3b8" # Slate 400 (mais contraste)
         axis.major_label_text_font_size = "9pt"
-        
+
         axis.major_tick_line_color = "#1e293b"
         axis.minor_tick_line_color = None
-        
+
     # Título do Gráfico
     if fig.title:
         fig.title.text_font = "Plus Jakarta Sans"
         fig.title.text_color = "#f8fafc" # Slate 50
         fig.title.text_font_style = "bold"
         fig.title.text_font_size = "11pt"
-        
+
     # Legenda (se houver)
     for legend in fig.legend:
         legend.background_fill_color = "rgba(15, 23, 42, 0.7)" # Translúcido

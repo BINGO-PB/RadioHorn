@@ -11,6 +11,16 @@ gain_db = 40
 fft_bins = 4096
 integration_time_sec = 1.0
 calibration_mode = "SKY"
+window = "hann"
+remove_dc = false
+
+[rfstream]
+# fake:// (bancada) | uhd://192.168.10.50 | host-ou-ip com rfstreamd
+target = "fake://"
+publish_hz = 5.0
+history_rows = 300
+control_timeout = 2.0
 
 [output]
-filename_prefix = "/mnt/c/Users/Netuno/MiniHorn/observacoes/obs_20260625_154600.h5"
+filename_prefix = "obs"
+directory = "~/MiniHorn/observacoes"

@@ -1,6 +1,8 @@
-from pydantic import BaseModel, ConfigDict, field_validator
 import astropy.units as u
+from pydantic import BaseModel, ConfigDict, field_validator
+
 from radioastro.domain.shared.value_objects.frequency_range import FrequencyRange
+
 
 class Antenna(BaseModel):
     """Modelo do instrumento de observação."""

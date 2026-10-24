@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "minihorn"
-version = "0.1.0"
-description = "Espectrômetro de Radioastronomia baseado em GNU Radio"
+version = "0.2.0"
+description = "Espectrômetro de Radioastronomia e console científico Minihorn"
 readme = "README.md"
 license = {file = "LICENSE"}
 authors = [
@@ -20,46 +20,61 @@ classifiers = [
     "Operating System :: MacOS",
     "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Astronomy",
     "Topic :: Scientific/Engineering :: Physics",
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
-requires-python = ">=3.8"
+requires-python = ">=3.11"
 dependencies = [
-    "numpy>=1.21.0",
-    "h5py>=3.6.0",
-    "xarray>=0.20.0",
-    "pydantic>=1.10.0",
-    "scipy>=1.8.0",
-    "astropy>=5.0.0",
-    "skyfield>=1.54",
-    "holoviews>=1.14.0",
-    "panel>=0.14.0",
-    "matplotlib>=3.5.0",
-    "bokeh>=2.4.0",
+    # Core científico
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "pandas>=2.0",
+    "xarray>=2024.1",
+    "dask[array]>=2024.1",
+    "h5py>=3.10",
+    "pydantic>=2.6",
+    # Astronomia
+    "astropy>=6.0",
+    "astropy-iers-data",
+    "skyfield>=1.49",
+    # Aquisição e formato
+    "rfstream[xarray,viz,hdf5]>=1.0.0",
+    "bingo-sdhdf>=0.1.0",
+    # Interface
+    "panel>=1.4",
+    "holoviews>=1.19",
+    "datashader>=0.16",
     "pyyaml>=6.0",
-    "tqdm>=4.62.0",
-    "click>=8.0.0",
+    "tomli-w>=1.0",
+    "tqdm>=4.66",
+    "click>=8.1",
 ]
 
 [project.optional-dependencies]
-dev = [
-    "pytest>=6.2.0",
-    "pytest-cov>=4.0.0",
-    "black>=22.0.0",
-    "flake8>=4.0.0",
-    "mypy>=1.0.0",
-    "isort>=5.10.0",
-    "pre-commit>=2.18.0",
-]
+# ``rfstream`` importa ``pyuhd`` apenas quando o alvo é ``uhd://``.
+uhd = ["uhd>=4.6"]
+zmq = ["pyzmq>=26"]
 docs = [
-    "sphinx>=4.0.0",
-    "sphinx-rtd-theme>=1.0.0",
-    "myst-parser>=0.18.0",
+    "sphinx>=7.0",
+    "sphinx-rtd-theme>=1.1.0",
+    "myst-parser>=2.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "pytest-xdist>=3.5",
+    "black>=24.0",
+    "flake8>=6.0",
+    "mypy>=1.10",
+    "isort>=5.10",
+    "pre-commit>=3.7",
+    "ruff>=0.6",
 ]
 
 [project.urls]
@@ -69,7 +84,7 @@ Repository = "https://github.com/bingo-collaboration/minihorn.git"
 "Bug Tracker" = "https://github.com/bingo-collaboration/minihorn/issues"
 
 [project.scripts]
-radioastro-viewer = "radioastro.interfaces.viewer.app:create_app"
+radioastro-viewer = "radioastro.interfaces.viewer.app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -79,7 +94,25 @@ include = ["radioastro*"]
 "" = "src"
 
 [tool.setuptools.package-data]
-"radioastro" = ["*.yml", "*.yaml", "*.json", "*.html", "*.css"]
+"radioastro" = ["*.yml", "*.yaml", "*.json", "*.html", "*.css", "*.bsp"]
+
+# ---------------------------------------------------------------------------
+# Dependências locais (workspace de desenvolvimento)
+# ---------------------------------------------------------------------------
+# Os repositórios irmãos são clonados ao lado deste projeto:
+#
+#   RADIOHORN_PROJECT/
+#   ├── Minihorn/       (este projeto)
+#   ├── rfstream/       (BINGO-PB/rfstream)
+#   └── bingo_sdhdf/    (BINGO-PB/bingo_sdhdf)
+#
+# ``bingo_sdhdf`` é ele próprio um workspace uv (com as apps satélites), por
+# isso não pode ser membro deste workspace: entra como dependência de caminho
+# editável. O resultado é o mesmo: um único ``uv.lock`` e ``uv sync`` instala
+# os três projetos no mesmo ambiente.
+[tool.uv.sources]
+rfstream = { path = "../rfstream", editable = true }
+bingo-sdhdf = { path = "../bingo_sdhdf", editable = true }
 
 [tool.black]
 line-length = 88
@@ -100,15 +133,21 @@ extend-exclude = '''
 '''
 
 [tool.pytest.ini_options]
-minversion = "6.0"
+minversion = "7.0"
 addopts = "-ra -q --strict-markers --strict-config"
 testpaths = ["tests"]
+pythonpath = ["src"]
 python_files = ["test_*.py", "*_test.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
+markers = [
+    "integration: testes que cruzam adaptadores",
+    "hardware: testes que exigem SDR/USRP conectado",
+    "slow: testes demorados",
+]
 
 [tool.mypy]
-python_version = "3.8"
+python_version = "3.11"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = false
@@ -137,5 +176,15 @@ profile = "black"
 multi_line_output = 3
 line_length = 88
 known_first_party = ["radioastro"]
-known_third_party = ["numpy", "h5py", "xarray", "pydantic", "scipy", "astropy", "skyfield", "holoviews", "panel", "matplotlib", "bokeh", "pyyaml", "tqdm", "click"]
 sections = ["FUTURE", "STDLIB", "THIRDPARTY", "FIRSTPARTY", "LOCALFOLDER"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+extend-exclude = ["src/legacy", "data", "notebooks", "content"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+# A UI precisa capturar exceções amplas para mostrar o erro ao operador.
+ignore = ["E501", "BLE001", "RUF059", "RUF001"]

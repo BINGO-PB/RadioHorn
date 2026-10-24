@@ -1,107 +1,154 @@
 # Minihorn 📡
 
-**Espectrômetro de Radioastronomia baseado em GNU Radio e Painel Interativo Científico**
+**Espectrômetro de radioastronomia baseado em rfstream, com console científico em Panel/HoloViews e dados em SDHDF v4.0.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
-[![GNU Radio](https://img.shields.io/badge/GNU%20Radio-3.10+-green.svg)](https://www.gnuradio.org/)
-[![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/)
+[![uv](https://img.shields.io/badge/managed%20by-uv-261230.svg)](https://docs.astral.sh/uv/)
 [![BINGO Collaboration](https://img.shields.io/badge/BINGO-Collaboration-purple.svg)](http://www.bingotelescope.org/)
 
 ---
 
-## 📖 Sobre o Projeto
+## O que o Minihorn é
 
-O **Minihorn** é um espectrômetro de radioastronomia desenvolvido para observações astronômicas utilizando dispositivos USRP (Universal Software Radio Peripheral) e o framework GNU Radio, acompanhado por um console interativo científico moderno para controle de parâmetros e análise espectral.
+O Minihorn reúne três camadas com contratos explícitos:
 
-### 🎯 Características Principais
+```
+Interface (Panel/HoloViews)
+        │  configuração, start/stop, espectros
+        ▼
+RFStreamController ── rfstream.ObservationService ── RFClient (fake | uhd:// | host)
+        │                                    │
+        │  snapshots xarray                  └─ plano de controle: configure/start/stop/status
+        ▼
+SdhdfRecorder ── bingo_sdhdf ── arquivo .hdf (SDHDF v4.0 / variante BINGO)
+```
 
-- **Scientific Viewer (Frontend)**: Console tático/científico interativo construído com Panel e HoloViews (Obsidian/Âmbar theme).
-- **USRP Integration**: Interface de controle de frequência central, ganho e taxa de amostragem.
-- **HDF5 Storage**: Estruturação de metadados espectrais para gravação científica em HDF5.
-- **Skyfield Integration**: Cálculo de efemérides e apontamento astronômico.
-- **CLI Command**: `radioastro-viewer` para inicialização direta da interface.
+- **Aquisição e DSP** são do [`rfstream`](https://github.com/BINGO-PB/rfstream):
+  protocolo CU8 sobre UDP, `fake://` para bancada, `uhd://` para USRP e host
+  remoto com `rfstreamd`.
+- **Formato de dados** é o [`bingo_sdhdf`](https://github.com/BINGO-PB/bingo_sdhdf):
+  gravação incremental em `beam_0/band_0/astronomy_data/{data,time,frequency}`,
+  com `metadata/primary_header`, `history` e `software_versions`.
+- **Interface científica** é deste repositório: cinco abas (Planejamento,
+  Controle SDR, Tempo Real, Mapa de Apontamento, Histórico).
 
----
+Não existe mais um mock próprio nem um segundo formato HDF5: tudo o que a
+interface exibe ou grava vem do mesmo pipeline.
 
-## 🛠️ Instalação
+## Instalação (uv workspace)
 
-### Pré-requisitos
+O Minihorn usa `uv` e espera os dois repositórios irmãos:
 
-- Python 3.8+
-- GNU Radio 3.10+ *(Requerido para integração com hardware USRP)*
+```
+RADIOHORN_PROJECT/
+├── Minihorn/       # este repositório
+├── rfstream/       # BINGO-PB/rfstream (commit fixado no scripts/bootstrap.sh)
+└── bingo_sdhdf/    # BINGO-PB/bingo_sdhdf (commit fixado no scripts/bootstrap.sh)
+```
 
-### Instalação em Desenvolvimento
+O caminho mais curto:
 
 ```bash
-# Clone o repositório
 git clone https://github.com/barosil/Minihorn.git
 cd Minihorn
-
-# Criar ambiente virtual
-python3 -m venv .venv
-source .venv/bin/activate
-
-# Instalar dependências e pacote em modo editável
-pip install -e .
+./scripts/bootstrap.sh        # clona os irmãos e roda `uv sync`
 ```
 
----
-
-## 🚀 Uso Rápido (Interface Gráfica)
-
-Para rodar a interface web interativa do **Minihorn**:
+Manualmente:
 
 ```bash
-# Opção 1: Via comando CLI instalado
-radioastro-viewer
-
-# Opção 2: Via módulo Panel diretamente
-PYTHONPATH=src python3 -m panel serve src/radioastro/interfaces/viewer/app.py --port 5006 --show
+git clone https://github.com/BINGO-PB/rfstream ../rfstream
+git clone https://github.com/BINGO-PB/bingo_sdhdf ../bingo_sdhdf
+uv sync
 ```
 
-Acesse o console no navegador em `http://localhost:5006/app`.
+`uv.lock` é o artefato de reprodutibilidade; `requirements.txt` e `setup.cfg`
+foram removidos na migração. O `environment.yml` permanece apenas para quem
+precisa de GNU Radio/UHD via conda.
 
----
+### Extras opcionais
 
-## 📁 Estrutura do Projeto
-
-```
-Minihorn/
-├── src/
-│   └── radioastro/                 # Pacote Python principal
-│       ├── domain/                 # Entidades e modelos de domínio
-│       ├── application/            # Casos de uso e orquestração
-│       ├── infrastructure/         # Adaptadores USRP, HDF5 e ZMQ
-│       └── interfaces/
-│           └── viewer/             # Interface Científica (Panel + HoloViews)
-├── tests/                          # Suíte de testes unitários e de integração
-├── pyproject.toml                  # Configuração padrão de build e empacotamento
-├── requirements.txt                # Dependências OS-agnósticas
-├── MANIFEST.in                     # Inclusão de assets não-Python (HTML/CSS)
-└── LICENSE                         # Licença MIT
+```bash
+uv sync --extra uhd     # USRP direto via pyuhd
+uv sync --extra zmq     # legado ZMQ (não usado pelo caminho principal)
+uv sync --group docs    # Sphinx/Myst
 ```
 
----
+## Uso
 
-## 🚧 Status dos Componentes Backend (TO BE IMPLEMENTED)
+```bash
+uv run radioastro-viewer
+# http://localhost:5006
+```
 
-Algumas funcionalidades do backend continuam em desenvolvimento ativo pela equipe de infraestrutura:
+Equivalente via Panel (útil em desenvolvimento):
 
-- ⏳ **Integração nativa de hardware USRP UHD via C++/PyBind** `(TO BE IMPLEMENTED)`
-- ⏳ **Pipeline de Calibração ARPLS em tempo real no DSP** `(TO BE IMPLEMENTED)`
-- ⏳ **Reconexão automática contra falhas físicas de hardware** `(TO BE IMPLEMENTED)`
+```bash
+uv run panel serve src/radioastro/interfaces/viewer/app.py --port 5006 --show
+```
 
----
+### Fonte de RF
 
-## 🤝 Contribuindo
+Em `settings.toml`:
 
-Consulte o arquivo [CONTRIBUTING.md](CONTRIBUTING.md) para diretrizes sobre estilo de código, testes e convenções do repositório.
+```toml
+[rfstream]
+target = "fake://"        # bancada
+# target = "uhd://192.168.10.50"
+# target = "raspberry.local"   # host com rfstreamd
+publish_hz = 5.0
+history_rows = 300
+```
 
----
+O painel **Controle SDR** permite trocar o `target` em tempo de execução e
+mostra o estado do plano de controle (centro, taxa, ganho, amostras, pacotes
+perdidos). O arquivo só é criado ao iniciar a observação e é finalizado com
+`UTC_END`/`OBSERVATION_STATUS` ao parar.
 
-## 📄 Licença
+## Dados e Skyfield
 
-Este projeto é licenciado sob os termos da [Licença MIT](LICENSE).
+- Observações: `~/MiniHorn/observacoes/*.hdf` (configurável por
+  `MINIHORN_OBSERVATIONS_DIR` ou `[output].directory`).
+- Efemérides: `data/skyfield/de421.bsp` (configurável por
+  `MINIHORN_SKYFIELD_DIR` / `MINIHORN_SKYFIELD_EPHEMERIS`).
+- Configuração: `settings.toml` na raiz do repositório
+  (`MINIHORN_SETTINGS` para outro caminho).
 
-*Desenvolvido com ❤️ pela BINGO Collaboration*
+## Desenvolvimento
+
+```bash
+uv sync
+uv run ruff check src/radioastro tests
+uv run pytest
+```
+
+A suíte roda offline: o Astropy usa a tabela IERS embarcada
+(`tests/conftest.py`) e o Skyfield usa a efeméride local.
+
+## Estrutura
+
+```
+src/radioastro/
+├── application/              # hub de dados ao vivo
+├── domain/                   # modelos e value objects (Pydantic v2/Astropy)
+├── infrastructure/adapters/  # rfstream, SDHDF, Skyfield, GNU Radio (opcional)
+└── interfaces/viewer/        # console Panel (5 abas) e design system
+tests/                        # unitários + integração fake -> SDHDF
+data/skyfield/                # efeméride de421.bsp
+scripts/bootstrap.sh          # workspace uv (Minihorn + rfstream + bingo_sdhdf)
+```
+
+## Pendências conhecidas
+
+- Calibração física (`SKY/COLD/WARM/HOT`) ainda é apenas metadado no SDHDF.
+- O caminho GNU Radio/UHD nativo deste repositório não é usado pela interface;
+  a aquisição oficial é a do `rfstream`.
+- Validação com dados reais de campo e catálogo de produtos ainda não fazem
+  parte deste branch.
+
+## Licença
+
+MIT — veja [LICENSE](LICENSE).
+
+*Desenvolvido pela BINGO Collaboration.*

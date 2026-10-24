@@ -1,190 +1,191 @@
-import os
-import glob
-import panel as pn
-import holoviews as hv
-from pathlib import Path
-import dask.array as da
-import h5py
-import holoviews.operation.datashader as hd
-import xarray as xr
-from radioastro.infrastructure.adapters.hdf5_provider import HDF5Provider
+"""Análise offline de observações SDHDF com Datashader."""
 
-# Inicializa o HoloViews com o backend Bokeh
-hv.extension('bokeh', logo=False)
+from __future__ import annotations
+
+from pathlib import Path
+
+import holoviews as hv
+import holoviews.operation.datashader as hd
+import panel as pn
+
+from radioastro.domain.shared.paths import get_observations_dir
+from radioastro.infrastructure.adapters.sdhdf_adapter import SdhdfProvider
+from radioastro.interfaces.viewer.design_system import apply_plot_theme
+
+hv.extension("bokeh", logo=False)
+
 
 class HistoryPanel:
-    def __init__(self, data_dir=None):
-        if data_dir is None:
-            # .resolve().parents[3] sobe 4 níveis na árvore de pastas para chegar na raiz do repositório
-            raiz_do_repo = Path(__file__).resolve().parents[4] 
-            
-            # Ajusta o número de parents se necessário para bater na pasta raiz onde fica a pasta 'observacoes'
-            # Se 'observacoes' estiver na raiz do projeto, so fazer:
-            self.data_dir = raiz_do_repo / "observacoes"
-        else:
-            self.data_dir = Path(data_dir).expanduser()
-        
-        # --- 1. Controles da Interface ---
-        self.file_selector = pn.widgets.Select(
-            name="Selecione a Observação (.h5)", 
-            options=self._listar_arquivos(),
-            sizing_mode="stretch_width"
-        )
+    """Browse and render recorded SDHDF observations."""
 
+    def __init__(self, data_dir: str | Path | None = None) -> None:
+        self.data_dir = Path(data_dir).expanduser() if data_dir else get_observations_dir()
+        self.provider = SdhdfProvider()
+
+        self.file_selector = pn.widgets.Select(
+            name="Selecione a Observação (.hdf)",
+            options=self._listar_arquivos(),
+            sizing_mode="stretch_width",
+        )
         self.btn_atualizar = pn.widgets.Button(
-            name="Atualizar Lista", 
+            name="Atualizar Lista",
             button_type="default",
             icon="refresh",
-            sizing_mode="stretch_width"
+            sizing_mode="stretch_width",
         )
-        self.btn_atualizar.on_click(self._atualizar_opcoes)
-        
         self.btn_carregar = pn.widgets.Button(
-            name="Carregar Cachoeira", 
+            name="Carregar Cachoeira",
             button_type="primary",
             icon="database",
-            sizing_mode="stretch_width"
+            sizing_mode="stretch_width",
         )
-        
         self.cmap_selector = pn.widgets.Select(
             name="Mapa de Cores",
-            options=["viridis", "inferno", "magma", "plasma", "turbo"],
-            value="inferno"
+            options=["inferno", "viridis", "magma", "plasma", "turbo"],
+            value="inferno",
         )
-
-        # --- 2. Painel de Metadados ---
-        # Criado o widget Markdown para exibir os metadados extraídos do arquivo HDF5
-        self.painel_metadados_markdown = pn.pane.Markdown(
-            "*Nenhuma observação carregada.*",
-            sizing_mode="stretch_width"
+        self.painel_metadados = pn.pane.Markdown(
+            "*Nenhuma observação carregada.*", sizing_mode="stretch_width"
         )
-
-        # Onde o gráfico será injetado
         self.grafico_container = pn.Column(
-            pn.pane.Markdown("*Aguardando seleção de arquivo...*"), 
-            sizing_mode="stretch_both", 
-            min_height=500
+            pn.pane.Markdown("*Aguardando seleção de arquivo...*"),
+            sizing_mode="stretch_both",
+            min_height=500,
         )
-        
-        # Conecta o botão à função de renderização
+
+        self.btn_atualizar.on_click(self._atualizar_opcoes)
         self.btn_carregar.on_click(self._atualizar_grafico)
+        self.cmap_selector.param.watch(self._atualizar_grafico, "value")
 
-    def _listar_arquivos(self) -> list:
-        """Busca arquivos .h5 no diretório especificado de forma robusta."""
-        caminho_busca = Path(self.data_dir).expanduser()
-        
-        if not caminho_busca.exists():
-            return [f"Diretório não encontrado: {caminho_busca}"]
-        
-        arquivos = list(Path(self.data_dir).expanduser().glob("*.h5"))
-        arquivos.sort(reverse=True)
-        
-        return [str(arq) for arq in arquivos] if arquivos else ["Nenhum arquivo encontrado..."]
+    # -- file list ---------------------------------------------------------
 
-    def _atualizar_opcoes(self, event=None):
-        """Lê a pasta novamente e atualiza o menu suspenso."""
-        arquivos_atualizados = self._listar_arquivos()
-        self.file_selector.options = arquivos_atualizados
-        
-        if arquivos_atualizados and not arquivos_atualizados[0].startswith("Nenhum") and not arquivos_atualizados[0].startswith("Diretório"):
-            self.file_selector.value = arquivos_atualizados[0]
+    def _listar_arquivos(self) -> list[str]:
+        arquivos = self.provider.listar_arquivos(self.data_dir)
+        if not arquivos:
+            return [f"Nenhum arquivo em {self.data_dir}"]
+        return [str(path) for path in arquivos]
 
-    def _carregar_dados_lazy(self, filepath: str) -> xr.DataArray:
-        """Carrega os dados via Xarray usando Dask (Lazy Load) através do HDF5Provider."""
-        provider = HDF5Provider()
-        return provider.carregar_lazy(filepath)
+    def _atualizar_opcoes(self, event=None) -> None:
+        options = self._listar_arquivos()
+        self.file_selector.options = options
+        if options and not options[0].startswith("Nenhum"):
+            self.file_selector.value = options[0]
 
-    def _atualizar_grafico(self, event=None):
-        """Callback que lê o arquivo, extrai metadados e monta o pipeline do Datashader."""
+    # -- rendering ---------------------------------------------------------
+
+    def _atualizar_grafico(self, event=None) -> None:
         filepath = self.file_selector.value
-        
-        if not filepath or filepath.startswith("Nenhum") or filepath.startswith("Diretório"):
-            self.grafico_container[:] = [pn.pane.Markdown("### Arquivo inválido ou não encontrado.")]
-            self.painel_metadados_markdown.object = "*Arquivo inválido.*"
+        if not filepath or filepath.startswith("Nenhum"):
+            self.grafico_container[:] = [pn.pane.Markdown("### Nenhuma observação disponível.")]
             return
 
-        # Indicador de carregamento
         self.btn_carregar.loading = True
         self.grafico_container[:] = [pn.indicators.LoadingSpinner(value=True, size=50)]
-        
         try:
-            # Carrega o DataArray lazy
-            da = self._carregar_dados_lazy(filepath)
-            
-            # --- EXTRAÇÃO E EXIBIÇÃO DE METADADOS ---
-            # O Xarray traz os atributos globais do HDF5 diretamente no dicionário .attrs
-            metadados = da.attrs
-            
-            markdown_texto = f"""
-                <div style="background-color: rgba(255,255,255,0.03); padding: 10px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.1);">
-                <p style="margin: 2px 0;"><strong>Operador:</strong> {metadados.get('operador', 'Não informado')}</p>
-                <p style="margin: 2px 0;"><strong>Antena:</strong> {metadados.get('antena', 'Não informada')}</p>
-                <p style="margin: 2px 0;"><strong>Frequência:</strong> {metadados.get('frequencia_central_mhz', 'N/A')} MHz</p>
-                <p style="margin: 2px 0;"><strong>Modo:</strong> {metadados.get('modo_observacao', 'N/A')}</p>
-                <p style="margin: 2px 0;"><strong>Integração:</strong> {metadados.get('tempo_integracao_sec', 'N/A')} s</p>
-                </div>
-                """
-            self.painel_metadados_markdown.object = markdown_texto
-            # ----------------------------------------
-            
-            # Cria o objeto HoloViews Image base
-            img = hv.Image(
-                da, 
-                kdims=["time", "frequency"], 
-                vdims=["amplitude"]
-            ).opts(
-                xlabel="Tempo (s)", 
-                ylabel="Frequência (MHz)",
-                title=f"Observação: {os.path.basename(filepath)}"
+            metadata = self.provider.metadados(filepath)
+            problems = self.provider.validar(filepath)
+            data = self.provider.carregar_lazy(filepath)
+            if data.sizes.get("time", 0) == 0:
+                raise ValueError("arquivo sem integrações")
+
+            self.painel_metadados.object = self._metadata_markdown(
+                Path(filepath), metadata, problems
             )
-            
-            # Aplica o Datashader (rasterize)
-            rasterizado = hd.rasterize(img).opts(
+
+            image = hv.Image(
+                data,
+                kdims=["time", "frequency"],
+                vdims=["power"],
+                rtol=1e-1,
+            ).opts(
+                xlabel="Tempo desde UTC_START (s)",
+                ylabel="Frequência (MHz)",
+                title=f"Observação: {Path(filepath).name}",
+                hooks=[apply_plot_theme],
+            )
+            raster = hd.rasterize(image).opts(
                 cmap=self.cmap_selector.value,
                 colorbar=True,
-                tools=['hover'],
-                active_tools=['wheel_zoom'],
+                tools=["hover"],
+                active_tools=["wheel_zoom"],
                 responsive=True,
                 min_height=400,
-                bgcolor="black"
+                bgcolor="black",
             )
-            
-            # Atualiza a tela (Injeta o HoloViews Pane dentro da Coluna)
-            self.grafico_container[:] = [pn.pane.HoloViews(rasterizado, sizing_mode="stretch_both")]
-            
-        except Exception as e:
-            self.grafico_container[:] = [pn.pane.Markdown(f"**Erro ao processar arquivo:**\n```python\n{e}\n```")]
-            self.painel_metadados_markdown.object = "*Erro ao carregar metadados.*"
+            self.grafico_container[:] = [pn.pane.HoloViews(raster, sizing_mode="stretch_both")]
+        except Exception as exc:
+            self.grafico_container[:] = [
+                pn.pane.Markdown(f"**Erro ao processar arquivo:**\n```\n{exc}\n```")
+            ]
+            self.painel_metadados.object = "*Erro ao carregar metadados.*"
         finally:
             self.btn_carregar.loading = False
 
-    def get_layout(self) -> pn.FlexBox:
-        """Monta o layout da interface usando o seu design system."""
+    @staticmethod
+    def _metadata_markdown(path: Path, metadata: dict, problems: list[str]) -> str:
+        raw = metadata.get("raw", {})
+        validation = (
+            "<span style='color:#10b981'>SDHDF válido</span>"
+            if not problems
+            else "<span style='color:#ef4444'>" + "; ".join(problems[:3]) + "</span>"
+        )
+        return (
+            "<div style='background-color: rgba(255,255,255,0.03); padding: 10px; "
+            "border-radius: 4px; border: 1px solid rgba(255,255,255,0.1);'>"
+            f"<p style='margin:2px 0;'><strong>Arquivo:</strong> {path.name}</p>"
+            f"<p style='margin:2px 0;'><strong>Operador:</strong> {metadata.get('operador')}</p>"
+            f"<p style='margin:2px 0;'><strong>Antena:</strong> {metadata.get('antena')}</p>"
+            f"<p style='margin:2px 0;'><strong>Frequência:</strong> "
+            f"{metadata.get('frequencia_central_mhz')} MHz</p>"
+            f"<p style='margin:2px 0;'><strong>Modo:</strong> {metadata.get('modo_observacao')}</p>"
+            f"<p style='margin:2px 0;'><strong>Integração:</strong> "
+            f"{metadata.get('tempo_integracao_sec')} s</p>"
+            f"<p style='margin:2px 0;'><strong>Integrações:</strong> "
+            f"{metadata.get('integracoes')} × {metadata.get('canais')} canais</p>"
+            f"<p style='margin:2px 0;'><strong>UTC:</strong> {raw.get('UTC_START')} → "
+            f"{raw.get('UTC_END')}</p>"
+            f"<p style='margin:2px 0;'><strong>Status:</strong> {raw.get('OBSERVATION_STATUS')} · "
+            f"{validation}</p>"
+            "</div>"
+        )
 
-        # Adicionado o cabeçalho "Metadados" e o widget markdown dentro do sidebar
+    def get_layout(self) -> pn.FlexBox:
         sidebar = pn.Column(
-            pn.pane.HTML("<h3 class='font-display text-slate-200 font-bold tracking-widest uppercase text-sm mb-4 border-b border-white/10 pb-2'>Explorador de Arquivos</h3>", margin=(0,0,10,0)),
+            pn.pane.HTML(
+                "<h3 class='font-display text-slate-200 font-bold tracking-widest "
+                "uppercase text-sm mb-4 border-b border-white/10 pb-2'>Explorador de Arquivos</h3>",
+                margin=(0, 0, 10, 0),
+            ),
             self.file_selector,
             self.btn_atualizar,
             self.cmap_selector,
             self.btn_carregar,
-            pn.pane.HTML("<h3 class='font-display text-slate-200 font-bold tracking-widest uppercase text-sm mt-4 mb-2 border-b border-white/10 pb-2'>Metadados do Arquivo</h3>", margin=(10,0,5,0)),
-            self.painel_metadados_markdown,
+            pn.pane.HTML(
+                "<h3 class='font-display text-slate-200 font-bold tracking-widest "
+                "uppercase text-sm mt-4 mb-2 border-b border-white/10 pb-2'>Metadados</h3>",
+                margin=(10, 0, 5, 0),
+            ),
+            self.painel_metadados,
             css_classes=["science-panel"],
-            width=320
+            width=320,
         )
-        
-        main_content = pn.Column(
-            pn.pane.HTML("<h3 class='font-display text-emerald-400 font-bold tracking-widest uppercase text-sm mb-4 border-b border-emerald-500/30 pb-2'>Análise Offline (Datashader)</h3>", margin=(0,0,10,0)),
-            self.grafico_container, 
+
+        main = pn.Column(
+            pn.pane.HTML(
+                "<h3 class='font-display text-emerald-400 font-bold tracking-widest "
+                "uppercase text-sm mb-4 border-b border-emerald-500/30 pb-2'>Análise Offline (SDHDF + Datashader)</h3>",
+                margin=(0, 0, 10, 0),
+            ),
+            self.grafico_container,
             css_classes=["science-panel"],
-            sizing_mode="stretch_both"
+            sizing_mode="stretch_both",
         )
 
         return pn.FlexBox(
-            sidebar, main_content, 
-            flex_direction="row", 
-            flex_wrap="wrap", 
-            align_items="start", 
-            sizing_mode="stretch_both"
+            sidebar,
+            main,
+            flex_direction="row",
+            flex_wrap="wrap",
+            align_items="start",
+            sizing_mode="stretch_both",
         )

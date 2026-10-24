@@ -1,0 +1,1 @@
+"""Observação e observador."""

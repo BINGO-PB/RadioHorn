@@ -11,7 +11,6 @@ Last modified: 2026-03-06
 """
 
 import queue
-from typing import Optional
 
 import numpy as np
 from gnuradio import blocks, fft, gr, uhd, zeromq
@@ -51,7 +50,7 @@ class Spectrometer(gr.top_block):
         integration: int = 200,
         device_args: str = "",
         use_dummy_source: bool = False,
-        dummy_source_seed: Optional[int] = None,
+        dummy_source_seed: int | None = None,
     ) -> None:
         """Inicializa o espectrômetro com os parâmetros especificados."""
 
@@ -77,7 +76,7 @@ class Spectrometer(gr.top_block):
         # Pipeline de processamento GNU Radio
         self._build_processing_chain(window)
 
-    def _configure_source(self, device_args: str, dummy_seed: Optional[int]) -> None:
+    def _configure_source(self, device_args: str, dummy_seed: int | None) -> None:
         """Configura fonte de dados (USRP real ou dummy source)."""
 
         if self.use_dummy_source:
@@ -162,13 +161,13 @@ class Spectrometer(gr.top_block):
 
         # Sink ZMQ para streaming ao vivo
         self.zmq_pub_sink = zeromq.pub_sink(
-            gr.sizeof_short * self.fft_size,  
-            1,                                 
-            "tcp://*:5555",                   
-            100,                              
-            False,                            
-            -1,                               
-            ""                                
+            gr.sizeof_short * self.fft_size,
+            1,
+            "tcp://*:5555",
+            100,
+            False,
+            -1,
+            ""
         )
 
         # Conectar todos os blocos
