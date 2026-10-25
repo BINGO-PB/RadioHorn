@@ -124,3 +124,15 @@ h1, h2, h3, .display { font-family: var(--fonte-titulo); }
 - [x] trace da baseline, contínua, azul e métrica com a cor atual, e métrica suavizada savitsky em tom mais escuro
 - [x] legenda
 - [x] medidas calibradas em dB, não em T
+
+Preparar relatório em `content/02_main/03_Coding` para release — publicado em
+`content/02_main/03_Coding/02_Release_Report_v0.3.0.md`:
+- [x] code quality
+- [x] resumo de features
+- [x] não implementado ou limitações
+- [x] vulnerabilidades
+- [x] eficiencia
+- [x] thread safety, uso de memoria, cpu
+- [x] possíveis proximos passos/issues
+- [x] roadmap para release
+- [x] diagramas uml e casos de uso

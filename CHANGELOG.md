@@ -31,6 +31,9 @@ v4.0) e com calibração HOT/COLD no mesmo arquivo da observação.
   com filtros, paginação e recarga da observação.
 - `scripts/exemplo_sintetico.py` e `radioastro.application.synthetic` para
   validar calibração e baseline sem hardware.
+- Relatório técnico de release em
+  `content/02_main/03_Coding/02_Release_Report_v0.3.0.md` (qualidade,
+  segurança, desempenho, UML e roadmap).
 
 ### Alterado
 
@@ -48,6 +51,8 @@ v4.0) e com calibração HOT/COLD no mesmo arquivo da observação.
 - `ZeroDivisionError` no waterfall antes da primeira integração (eixos
   degenerados).
 - Estado `streaming` em verde esmeralda durante a aquisição.
+- `metadata/software_versions` grava a versão real do pacote (antes o valor era
+  fixo em `0.2.0`).
 
 ### Testes
 

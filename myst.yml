@@ -66,6 +66,9 @@ project:
       children:
         - pattern: content/02_main/01_Radioastronomy/*.md
         - pattern: content/02_main/01_Radioastronomy/*.html
+    - title: Engenharia e Release
+      children:
+        - file: content/02_main/03_Coding/02_Release_Report_v0.3.0.md
 
 
 
