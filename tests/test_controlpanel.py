@@ -106,12 +106,8 @@ def test_integrated_spectrum_uses_band_and_time_window(settings_file):
         panel._fft_bins = freqs.size
         panel._freqs_mhz = freqs
         panel._history.clear()
-        panel._history.append(
-            (0.0, np.array([10.0, 20.0, 30.0, 40.0], dtype=np.float32))
-        )
-        panel._history.append(
-            (10.0, np.array([20.0, 40.0, 60.0, 80.0], dtype=np.float32))
-        )
+        panel._history.append((0.0, np.array([10.0, 20.0, 30.0, 40.0], dtype=np.float32)))
+        panel._history.append((10.0, np.array([20.0, 40.0, 60.0, 80.0], dtype=np.float32)))
 
         panel.band_slider.start = 1.0
         panel.band_slider.end = 4.0
@@ -136,9 +132,7 @@ def test_waterfall_axis_is_elapsed_seconds(settings_file):
     try:
         freqs = np.linspace(1419.0, 1421.0, 64, dtype=np.float32)
         panel._on_snapshot(
-            SpectrumSnapshot(
-                frequencies_mhz=freqs, power_db=np.zeros(64, dtype=np.float32)
-            )
+            SpectrumSnapshot(frequencies_mhz=freqs, power_db=np.zeros(64, dtype=np.float32))
         )
         _, times, matrix = panel.pipe_waterfall.data
         assert times[-1] >= 0.0
@@ -543,17 +537,12 @@ def test_waterfall_alterna_raw_e_calibrado(settings_file):
         assert np.isfinite(calibrado).all()
         assert not np.allclose(calibrado, panel._waterfall)
 
-        imagem = panel._plot_waterfall(
-            (freqs, panel._waterfall_times, calibrado)
-        )
+        imagem = panel._plot_waterfall((freqs, panel._waterfall_times, calibrado))
         assert imagem.opts.get("plot").kwargs["title"] == "Waterfall · calibrado (dB)"
 
         panel.chk_wf_calibrate.value = False
         np.testing.assert_allclose(panel.waterfall_data(), panel._waterfall)
-        cru = panel._plot_waterfall(
-            (freqs, panel._waterfall_times, panel.waterfall_data())
-        )
+        cru = panel._plot_waterfall((freqs, panel._waterfall_times, panel.waterfall_data()))
         assert cru.opts.get("plot").kwargs["title"] == "Waterfall"
     finally:
         panel.close()
-

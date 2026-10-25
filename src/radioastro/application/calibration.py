@@ -112,9 +112,7 @@ class Calibracao:
         """
         power = np.asarray(power_db, dtype=float)
         if power.size != self.canais:
-            raise ValueError(
-                f"espectro com {power.size} canais; calibração tem {self.canais}"
-            )
+            raise ValueError(f"espectro com {power.size} canais; calibração tem {self.canais}")
 
         sky = db_para_linear(power)
         hot = db_para_linear(self.hot_db)

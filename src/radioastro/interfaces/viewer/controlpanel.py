@@ -122,9 +122,7 @@ class ControlPanel:
             float(inst.get("frequency_mhz", 1420.0)),
             float(inst.get("sample_rate_mhz", 2.0)),
         )
-        self._waterfall = np.full(
-            (_WATERFALL_ROWS, self._fft_bins), np.nan, dtype=np.float32
-        )
+        self._waterfall = np.full((_WATERFALL_ROWS, self._fft_bins), np.nan, dtype=np.float32)
 
         self._waterfall_times = np.zeros(_WATERFALL_ROWS, dtype=np.float32)
         self._history: deque[tuple[float, np.ndarray]] = deque(maxlen=_HISTORY_LIMIT)
@@ -140,9 +138,7 @@ class ControlPanel:
                 "calibrado": False,
             }
         )
-        self.pipe_waterfall = Pipe(
-            data=(self._freqs_mhz, self._waterfall_times, self._waterfall)
-        )
+        self.pipe_waterfall = Pipe(data=(self._freqs_mhz, self._waterfall_times, self._waterfall))
 
         # -- widgets ------------------------------------------------------
         self.operator_input = pn.widgets.TextInput(
@@ -239,9 +235,7 @@ class ControlPanel:
             button_type="light",
             width=280,
         )
-        self.chk_calibrate = pn.widgets.Switch(
-            name="Calibrado (dB)", value=False, disabled=True
-        )
+        self.chk_calibrate = pn.widgets.Switch(name="Calibrado (dB)", value=False, disabled=True)
         # O waterfall também alterna entre cru (raw) e calibrado.
         self.chk_wf_calibrate = pn.widgets.Switch(
             name="Waterfall calibrado", value=False, disabled=True
@@ -303,9 +297,7 @@ class ControlPanel:
             width=280,
             visible=False,
         )
-        self.chk_lock_import = pn.widgets.Switch(
-            name="Travar parâmetros ao carregar", value=True
-        )
+        self.chk_lock_import = pn.widgets.Switch(name="Travar parâmetros ao carregar", value=True)
         self._loaded_settings: dict[str, Any] | None = None
 
         self.btn_checar = pn.widgets.Button(
@@ -374,9 +366,7 @@ class ControlPanel:
     def _on_snapshot(self, snapshot: SpectrumSnapshot) -> None:
         if snapshot.frequencies_mhz.size != self.fft_select.value:
             self._fft_bins = int(snapshot.frequencies_mhz.size)
-            self._waterfall = np.full(
-                (_WATERFALL_ROWS, self._fft_bins), np.nan, dtype=np.float32
-            )
+            self._waterfall = np.full((_WATERFALL_ROWS, self._fft_bins), np.nan, dtype=np.float32)
         self._freqs_mhz = np.asarray(snapshot.frequencies_mhz, dtype=np.float32)
 
         elapsed = time.monotonic() - self._elapsed_origin
@@ -391,9 +381,7 @@ class ControlPanel:
 
     def _push_waterfall(self) -> None:
         """Envia o waterfall no modo escolhido (raw ou calibrado)."""
-        self.pipe_waterfall.send(
-            (self._freqs_mhz, self._waterfall_times, self.waterfall_data())
-        )
+        self.pipe_waterfall.send((self._freqs_mhz, self._waterfall_times, self.waterfall_data()))
 
     def waterfall_data(self) -> np.ndarray:
         """Matriz do waterfall em dB cru ou calibrado (T_A convertida em dB)."""
@@ -464,9 +452,7 @@ class ControlPanel:
         baseline = arpls_baseline(values)
         finite_baseline = baseline[np.isfinite(baseline)]
         return {
-            "baseline": (
-                float(np.median(finite_baseline)) if finite_baseline.size else 0.0
-            ),
+            "baseline": (float(np.median(finite_baseline)) if finite_baseline.size else 0.0),
             "min": float(finite.min()),
             "median": float(np.median(finite)),
             "max": float(finite.max()),
@@ -517,9 +503,7 @@ class ControlPanel:
             reverse=True,
         ):
             try:
-                modo = str(
-                    self._provider().metadados(caminho).get("modo_observacao") or ""
-                ).upper()
+                modo = str(self._provider().metadados(caminho).get("modo_observacao") or "").upper()
             except Exception:  # arquivo em gravação/corrompido
                 continue
             if modo in modos and modo not in achados:
@@ -563,12 +547,8 @@ class ControlPanel:
             por_modo = self._arquivos_por_modo({"HOT", "COLD"})
             if set(por_modo) == {"HOT", "COLD"}:
                 try:
-                    calibracao = calibracao_de_arquivos(
-                        por_modo["HOT"], por_modo["COLD"]
-                    )
-                    origem = (
-                        f"HOT `{por_modo['HOT'].name}` · COLD `{por_modo['COLD'].name}`"
-                    )
+                    calibracao = calibracao_de_arquivos(por_modo["HOT"], por_modo["COLD"])
+                    origem = f"HOT `{por_modo['HOT'].name}` · COLD `{por_modo['COLD'].name}`"
                 except Exception as exc:
                     self.calib_pane.object = f"*Falha ao calibrar:* `{exc}`"
 
@@ -577,8 +557,7 @@ class ControlPanel:
             self._sync_calibration_switches()
             if not origem:
                 self.calib_pane.object = (
-                    "*Grave observações HOT e COLD (podem estar no mesmo HDF) para "
-                    "calibrar.*"
+                    "*Grave observações HOT e COLD (podem estar no mesmo HDF) para calibrar.*"
                 )
             if pn.state.notifications:
                 pn.state.notifications.warning(
@@ -597,9 +576,7 @@ class ControlPanel:
 
     def calibracao_disponivel(self) -> bool:
         """Calibração carregada e modo SKY: habilita raw/calibrado nos gráficos."""
-        return self._calibracao is not None and (
-            str(self.calib_select.value).upper() == "SKY"
-        )
+        return self._calibracao is not None and (str(self.calib_select.value).upper() == "SKY")
 
     def _sync_calibration_switches(self) -> None:
         """Habilita os switches só com calibração carregada em modo SKY."""
@@ -619,9 +596,7 @@ class ControlPanel:
         """Baseline arPLS dos 5 minutos mais quietos da observação."""
         baseline, inicio = baseline_da_janela_mais_quieta(self._history)
         if baseline is None:
-            self.baseline_pane.object = (
-                "*Sem histórico suficiente para capturar a baseline.*"
-            )
+            self.baseline_pane.object = "*Sem histórico suficiente para capturar a baseline.*"
             return
         self._baseline = np.asarray(baseline, dtype=float)
         self._baseline_origem = f"automática · janela a partir de {inicio:.0f} s"
@@ -652,7 +627,9 @@ class ControlPanel:
             frequencies_mhz=self._freqs_mhz,
         )
         if baseline is None:
-            self.baseline_pane.object = "*A seleção não tem integrações; escolha um retângulo dentro do waterfall.*"
+            self.baseline_pane.object = (
+                "*A seleção não tem integrações; escolha um retângulo dentro do waterfall.*"
+            )
             return
         self._baseline = np.asarray(baseline, dtype=float)
         self._baseline_origem = f"manual · {x0:.2f}–{x1:.2f} MHz, {y0:.0f}–{y1:.0f} s"
@@ -773,9 +750,7 @@ class ControlPanel:
             title=titulo,
             xlabel="Frequência (MHz)",
             ylabel=(
-                "Potência calibrada (dB)"
-                if dados.get("calibrado")
-                else f"Potência ({unidade})"
+                "Potência calibrada (dB)" if dados.get("calibrado") else f"Potência ({unidade})"
             ),
             # axiswise evita o compartilhamento de ranges entre plots do console
             axiswise=True,
@@ -844,9 +819,7 @@ class ControlPanel:
             title=titulo,
             xlabel="Frequência (MHz)",
             ylabel=(
-                "Potência calibrada (dB)"
-                if dados.get("calibrado")
-                else f"Potência ({unidade})"
+                "Potência calibrada (dB)" if dados.get("calibrado") else f"Potência ({unidade})"
             ),
             ylim=self._adaptive_ylim(
                 [
@@ -936,9 +909,7 @@ class ControlPanel:
         if not raw:
             return None
         try:
-            return tomllib.loads(
-                raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
-            )
+            return tomllib.loads(raw.decode("utf-8") if isinstance(raw, bytes) else str(raw))
         except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
             if pn.state.notifications:
                 pn.state.notifications.error(f"TOML inválido: {exc}")
@@ -1062,10 +1033,7 @@ class ControlPanel:
         state = str(status.get("state") or "idle")
         if state.lower() in {"streaming", "running", "acquiring"}:
             # Em aquisição o estado aparece em verde esmeralda
-            state_md = (
-                f"<span style='color:{PALETTE['sucesso']};font-weight:600'>"
-                f"{state}</span>"
-            )
+            state_md = f"<span style='color:{PALETTE['sucesso']};font-weight:600'>{state}</span>"
         else:
             state_md = f"`{state}`"
         lines = [
@@ -1127,9 +1095,7 @@ class ControlPanel:
             # Nova observação: zera waterfall/histórico e reajusta a banda
             self._elapsed_origin = time.monotonic()
             self._waterfall_times = np.zeros(_WATERFALL_ROWS, dtype=np.float32)
-            self._waterfall = np.full(
-                (_WATERFALL_ROWS, self._fft_bins), np.nan, dtype=np.float32
-            )
+            self._waterfall = np.full((_WATERFALL_ROWS, self._fft_bins), np.nan, dtype=np.float32)
             self._history.clear()
             self._sync_band_limits()
             path, anexando = self._arquivo_da_observacao()
@@ -1153,17 +1119,14 @@ class ControlPanel:
             self.btn_iniciar.disabled = True
             self.btn_parar.disabled = False
             acao = "Anexando a" if anexando else "Gravando"
-            self.obs_status.object = (
-                f"**{acao}:** `{path.name}`  \n" + self._status_markdown()
-            )
+            self.obs_status.object = f"**{acao}:** `{path.name}`  \n" + self._status_markdown()
             self._callback = pn.state.add_periodic_callback(self._poll, period=200)
             if pn.state.notifications:
                 pn.state.notifications.success(f"Observação iniciada: {path.name}")
         except (RFStreamError, OSError, ValueError) as exc:
             self._recorder = None
             self.obs_status.object = (
-                f"<span style='color:{PALETTE['perigo']}'>"
-                f"**Falha ao iniciar:** {exc}</span>"
+                f"<span style='color:{PALETTE['perigo']}'>**Falha ao iniciar:** {exc}</span>"
             )
             if pn.state.notifications:
                 pn.state.notifications.error(str(exc))
@@ -1177,8 +1140,7 @@ class ControlPanel:
             self.controller.poll()
         except Exception as exc:
             self.obs_status.object = (
-                f"<span style='color:{PALETTE['perigo']}'>"
-                f"**Erro de aquisição:** {exc}</span>"
+                f"<span style='color:{PALETTE['perigo']}'>**Erro de aquisição:** {exc}</span>"
             )
             self._on_parar()
             return
@@ -1197,14 +1159,15 @@ class ControlPanel:
             self.controller.stop()
             rows = self._recorder.rows_written if self._recorder else 0
             path = self._recorder.path if self._recorder else None
-            self.obs_status.object = (
-                f"**Aquisição encerrada.** {rows} integrações gravadas"
-                + (f" em `{path.name}`." if path else ".")
+            self.obs_status.object = f"**Aquisição encerrada.** {rows} integrações gravadas" + (
+                f" em `{path.name}`." if path else "."
             )
             if pn.state.notifications:
                 pn.state.notifications.success("Arquivo SDHDF finalizado.")
         except Exception as exc:
-            self.obs_status.object = f"<span style='color:{PALETTE['perigo']}'>**Erro ao parar:** {exc}</span>"
+            self.obs_status.object = (
+                f"<span style='color:{PALETTE['perigo']}'>**Erro ao parar:** {exc}</span>"
+            )
         finally:
             self._recorder = None
             self.btn_iniciar.disabled = False

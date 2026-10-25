@@ -55,9 +55,7 @@ def test_baseline_automatica_escolhe_a_janela_mais_quieta():
         ruido = 3.0 if 30 <= indice < 40 else 0.1  # rajada de RFI no meio
         historico.append((float(indice), pedestal + ruido))
 
-    baseline, inicio = cal.baseline_da_janela_mais_quieta(
-        historico, janela_sec=20.0, passo_sec=5.0
-    )
+    baseline, inicio = cal.baseline_da_janela_mais_quieta(historico, janela_sec=20.0, passo_sec=5.0)
 
     assert baseline is not None
     assert np.allclose(baseline, pedestal, atol=0.5)
@@ -114,10 +112,7 @@ def test_painel_calibra_e_marca_baseline(settings_file, tmp_path, monkeypatch):
         assert payload["calibrado"] is True
         longe_da_linha = np.abs(freqs - verdade.linha_mhz) > 0.3
         esperado_db = 10.0 * np.log10(verdade.t_sys_k)
-        assert (
-            abs(np.nanmedian(payload["valores"][longe_da_linha]) - esperado_db)
-            < 0.5
-        )
+        assert abs(np.nanmedian(payload["valores"][longe_da_linha]) - esperado_db) < 0.5
 
         # baseline automática passa a ser usada na subtração
         panel._on_capturar_baseline_auto()
@@ -142,12 +137,8 @@ def test_baseline_manual_usa_a_area_visivel_do_waterfall(settings_file):
         panel._fft_bins = 4
         panel._freqs_mhz = np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float32)
         panel._history.clear()
-        panel._history.append(
-            (0.0, np.array([10.0, 10.0, 90.0, 90.0], dtype=np.float32))
-        )
-        panel._history.append(
-            (5.0, np.array([12.0, 12.0, 90.0, 90.0], dtype=np.float32))
-        )
+        panel._history.append((0.0, np.array([10.0, 10.0, 90.0, 90.0], dtype=np.float32)))
+        panel._history.append((5.0, np.array([12.0, 12.0, 90.0, 90.0], dtype=np.float32)))
 
         # sem área definida o painel orienta o usuário
         panel._on_capturar_baseline_manual()
@@ -196,9 +187,7 @@ def test_mesmo_hdf_recebe_calibracao_e_astronomy(settings_file, tmp_path):
         # o mesmo arquivo recebe calibração e astronomy, com os modos no histórico
         multi = tmp_path / "multi.hdf"
         freqs = np.linspace(1419e6, 1421e6, 8)
-        for indice, (modo, nivel) in enumerate(
-            (("SKY", -60.0), ("COLD", -75.0), ("HOT", -45.0))
-        ):
+        for indice, (modo, nivel) in enumerate((("SKY", -60.0), ("COLD", -75.0), ("HOT", -45.0))):
             with SdhdfRecorder(
                 multi,
                 channels=8,
@@ -246,9 +235,7 @@ def test_calibracao_de_um_unico_arquivo(tmp_path):
             )
 
     calibracao = cal.calibracao_do_arquivo(multi)
-    temperatura = calibracao.calibrar(
-        syn.espectro_sintetico(freqs, seed=7, rfi_db=0.0)[0]
-    )
+    temperatura = calibracao.calibrar(syn.espectro_sintetico(freqs, seed=7, rfi_db=0.0)[0])
 
     longe_da_linha = np.abs(freqs - 1420.4) > 0.3
     assert abs(np.nanmedian(temperatura[longe_da_linha]) - 80.0) < 2.0
