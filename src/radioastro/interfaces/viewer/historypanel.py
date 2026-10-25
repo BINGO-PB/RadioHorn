@@ -10,7 +10,7 @@ import panel as pn
 
 from radioastro.domain.shared.paths import get_observations_dir
 from radioastro.infrastructure.adapters.sdhdf_adapter import SdhdfProvider
-from radioastro.interfaces.viewer.design_system import apply_plot_theme
+from radioastro.interfaces.viewer.design_system import PALETTE, apply_plot_theme
 
 hv.extension("bokeh", logo=False)
 
@@ -124,10 +124,14 @@ class HistoryPanel:
     @staticmethod
     def _metadata_markdown(path: Path, metadata: dict, problems: list[str]) -> str:
         raw = metadata.get("raw", {})
+        ok_color = PALETTE["sucesso"]
+        fail_color = PALETTE["perigo"]
         validation = (
-            "<span style='color:#10b981'>SDHDF válido</span>"
+            f"<span style='color:{ok_color}'>SDHDF válido</span>"
             if not problems
-            else "<span style='color:#ef4444'>" + "; ".join(problems[:3]) + "</span>"
+            else f"<span style='color:{fail_color}'>"
+            + "; ".join(problems[:3])
+            + "</span>"
         )
         return (
             "<div style='background-color: rgba(255,255,255,0.03); padding: 10px; "

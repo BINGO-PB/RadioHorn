@@ -12,7 +12,7 @@ from astropy.coordinates import AltAz, EarthLocation, SkyCoord
 from astropy.time import Time
 
 from radioastro.interfaces.viewer.config import load_settings
-from radioastro.interfaces.viewer.design_system import apply_plot_theme
+from radioastro.interfaces.viewer.design_system import PALETTE, apply_plot_theme
 
 pn.extension(notifications=True)
 hv.extension("bokeh")
@@ -136,7 +136,7 @@ class SkyMapViewer:
             if len(track[0]) > 0:
                 # Plota como pontos pequenos dispersos para lidar melhor com o wrap de longitude
                 sweep_plot = hv.Scatter((track[0], track[1]), label="Varredura (24h)").opts(
-                    color="cyan", size=2, alpha=0.6
+                    color=PALETTE["acento_1"], size=2, alpha=0.6
                 )
                 plots.append(sweep_plot)
 
@@ -144,7 +144,7 @@ class SkyMapViewer:
             if self.show_sources.value and len(sources) > 0:
                 l_src, b_src, names = zip(*sources, strict=False)
                 sources_plot = hv.Scatter((l_src, b_src), label="Fontes Rádio").opts(
-                    color="orange", size=8, marker="triangle", tools=["hover"]
+                    color=PALETTE["secundaria"], size=8, marker="triangle", tools=["hover"]
                 )
                 # Adiciona etiquetas de texto para as fontes
                 labels = hv.Labels((l_src, b_src, names)).opts(
@@ -174,10 +174,10 @@ class SkyMapViewer:
             if pointing is not None:
                 pointing_center = hv.Scatter(
                     ([pointing[0]], [pointing[1]]), label="Centro do Feixe"
-                ).opts(color="red", size=10, marker="cross")
+                ).opts(color=PALETTE["perigo"], size=10, marker="cross")
                 # Círculo representativo do feixe (FWHM)
                 beam_circle = hv.Path((circle[0], circle[1])).opts(
-                    color="red", line_width=2, line_dash="solid"
+                    color=PALETTE["perigo"], line_width=2, line_dash="solid"
                 )
                 plots.append(pointing_center * beam_circle)
 
@@ -191,7 +191,7 @@ class SkyMapViewer:
                 xlabel="Longitude Galáctica l (graus)",
                 ylabel="Latitude Galáctica b (graus)",
                 show_grid=True,
-                gridstyle={"grid_line_color": "#334155"},
+                gridstyle={"grid_line_color": PALETTE["superficie_clara"]},
                 hooks=[apply_plot_theme],
             )
 
@@ -357,7 +357,7 @@ class SkyMapViewer:
             pn.layout.Divider(),
             self.coord_display,
             title="Parâmetros de Apontamento",
-            header_color="#f8fafc",
+            header_color=PALETTE["superficie"],
             collapsible=False,
             width=320,
         )

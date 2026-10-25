@@ -88,6 +88,25 @@
     background: rgba(3, 7, 18, 0.65);
     backdrop-filter: blur(8px);
   }
+
+  /* Sidebar collapsible (menu lateral) */
+  #app-sidebar {
+    transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+                opacity 0.25s ease, border-color 0.25s ease;
+  }
+  #app-sidebar.is-collapsed {
+    width: 0 !important;
+    opacity: 0;
+    border-right-color: transparent !important;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  #app-sidebar.is-collapsed > * {
+    display: none;
+  }
+  #btn-toggle-sidebar {
+    transition: all 0.2s ease;
+  }
 </style>
 {% endblock %}
 
@@ -98,15 +117,30 @@
 <div class="relative flex h-screen w-screen overflow-hidden bg-transparent text-slate-100 z-10">
   
   <!-- Sidebar (Glassmorphism com Pulso Neon) -->
-  <aside class="w-72 relative bg-[#0a0a0a]/80 backdrop-blur-2xl flex flex-col justify-between shrink-0 shadow-[4px_0_32px_rgba(0,0,0,0.4)] border-r border-white/5">
+  <aside id="app-sidebar" class="w-72 relative bg-[#0a0a0a]/80 backdrop-blur-2xl flex flex-col justify-between shrink-0 shadow-[4px_0_32px_rgba(0,0,0,0.4)] border-r border-white/5">
     <!-- Linha de luz holográfica animada -->
     
     <div>
       <!-- Header / Logo -->
       <div class="flex items-center gap-3 px-6 py-5 border-b border-[#1a2333]">
-        <div class="w-8 h-8 rounded-lg bg-amber-500 flex items-center justify-center shadow-lg shadow-amber-500/10">
-          <i class="fa-solid fa-satellite-dish text-white text-sm"></i>
-        </div>
+        <svg class="w-9 h-9 shrink-0 drop-shadow-[0_2px_8px_rgba(245,158,11,0.35)]"
+             viewBox="0 0 32 32" role="img" aria-label="Minihorn" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="minihorn-mark" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#fbbf24"/>
+              <stop offset="1" stop-color="#f59e0b"/>
+            </linearGradient>
+          </defs>
+          <circle cx="16" cy="16" r="15" fill="url(#minihorn-mark)" fill-opacity="0.14"
+                  stroke="#f59e0b" stroke-opacity="0.45" stroke-width="1"/>
+          <!-- corneta: gargalo estreito abrindo para a direita -->
+          <path d="M10.5 22.5 L16.2 10.8 L22.6 16.1 Z" fill="url(#minihorn-mark)"/>
+          <!-- ondas saindo da abertura -->
+          <path d="M24 10.4 A 4.6 4.6 0 0 1 24 17.4" fill="none" stroke="#fbbf24"
+                stroke-width="1.7" stroke-linecap="round"/>
+          <path d="M26.6 8.2 A 7.6 7.6 0 0 1 26.6 19.8" fill="none" stroke="#f59e0b"
+                stroke-opacity="0.65" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
         <div>
           <span class="font-bold text-base text-slate-100 tracking-wider block">RadioHorn Suite</span>
           <span class="text-[9px] text-amber-500 font-data tracking-widest uppercase">Console v1.4</span>
@@ -171,6 +205,11 @@
       
       
       <div class="flex items-center gap-4 relative z-10">
+        <button id="btn-toggle-sidebar" type="button" onclick="toggleSidebar()" title="Recolher/expandir menu"
+                aria-label="Recolher ou expandir o menu lateral" aria-expanded="true"
+                class="w-9 h-9 rounded-lg flex items-center justify-center text-slate-300 hover:text-slate-100 hover:bg-[#131b2e] border border-white/5">
+          <i id="icon-toggle-sidebar" class="fa-solid fa-bars text-sm"></i>
+        </button>
         <h1 id="page-title" class="text-base font-bold text-gradient tracking-wide">Planejamento de Observação</h1>
         <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 font-semibold tracking-wider uppercase">Console Ativo</span>
       </div>
@@ -281,6 +320,42 @@
       dialog.close();
     }
   });
+
+  // Sidebar collapsible: reusa o estado salvo entre recarregamentos
+  function setSidebarCollapsed(collapsed) {
+    const sidebar = document.getElementById('app-sidebar');
+    const icon = document.getElementById('icon-toggle-sidebar');
+    const button = document.getElementById('btn-toggle-sidebar');
+    if (!sidebar) return;
+
+    sidebar.classList.toggle('is-collapsed', collapsed);
+    button.setAttribute('aria-expanded', String(!collapsed));
+    button.title = collapsed ? 'Expandir menu' : 'Recolher menu';
+    if (icon) {
+      icon.classList.toggle('fa-bars', !collapsed);
+      icon.classList.toggle('fa-angles-right', collapsed);
+    }
+    try {
+      localStorage.setItem('minihorn-sidebar-collapsed', collapsed ? '1' : '0');
+    } catch (e) {
+      /* localStorage indisponível (modo privado) — ignora */
+    }
+  }
+
+  function toggleSidebar() {
+    const sidebar = document.getElementById('app-sidebar');
+    setSidebarCollapsed(!sidebar.classList.contains('is-collapsed'));
+  }
+
+  (function restoreSidebar() {
+    try {
+      if (localStorage.getItem('minihorn-sidebar-collapsed') === '1') {
+        setSidebarCollapsed(true);
+      }
+    } catch (e) {
+      /* localStorage indisponível — mantém expandido */
+    }
+  })();
 
   function showTab(tabId, title) {
     // Esconder todas as abas

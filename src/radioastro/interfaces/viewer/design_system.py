@@ -2,6 +2,27 @@
 
 from __future__ import annotations
 
+PALETTE = {
+    # Tema Slate Dark (o experimento Hermathena foi revertido)
+    "fundo": "#030712",
+    "superficie": "#0f172a",
+    "superficie_clara": "#1e293b",
+    "borda": "rgba(255, 255, 255, 0.10)",
+    # Grades com contraste suficiente sobre o fundo escuro
+    "grade": "rgba(203, 213, 225, 0.30)",
+    "grade_fraca": "rgba(203, 213, 225, 0.15)",
+    "texto": "#f8fafc",
+    "texto_suave": "#cbd5e1",
+    "texto_fraco": "#94a3b8",
+    "primaria": "#0f172a",
+    "secundaria": "#f59e0b",
+    "acento_1": "#06b6d4",
+    "acento_2": "#2ecc71",
+    "tempo": "#e74c3c",
+    "sucesso": "#10b981",
+    "perigo": "#ef4444",
+}
+
 # CSS Global injetável para customização estética avançada
 RAW_CSS = """
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
@@ -167,23 +188,23 @@ def apply_plot_theme(plot, element) -> None:
     fig = plot.state
 
     # Cores de Fundo (Weightless/Translúcido para o Antigravity UI)
-    fig.background_fill_color = None # Transparente para herdar o fundo de vidro
-    fig.border_fill_color = None     # Transparente para herdar o fundo de vidro
+    fig.background_fill_color = None  # Transparente para herdar o fundo de vidro
+    fig.border_fill_color = None  # Transparente para herdar o fundo de vidro
     fig.outline_line_color = "rgba(255, 255, 255, 0.1)"
 
     # Linhas de Grade
     for grid in fig.grid:
-        grid.grid_line_color = "#1e293b" # Slate 800
-        grid.grid_line_alpha = 0.4
+        grid.grid_line_color = PALETTE["grade"]
+        grid.grid_line_alpha = 1.0
 
     # Eixos e Rótulos
     for axis in fig.axis:
         axis.axis_label_text_font = "Plus Jakarta Sans"
-        axis.axis_label_text_color = "#cbd5e1" # Slate 300 (mais contraste)
+        axis.axis_label_text_color = "#cbd5e1"  # Slate 300 (mais contraste)
         axis.axis_label_text_font_style = "normal"
 
         axis.major_label_text_font = "Plus Jakarta Sans"
-        axis.major_label_text_color = "#94a3b8" # Slate 400 (mais contraste)
+        axis.major_label_text_color = "#94a3b8"  # Slate 400 (mais contraste)
         axis.major_label_text_font_size = "9pt"
 
         axis.major_tick_line_color = "#1e293b"
@@ -192,13 +213,13 @@ def apply_plot_theme(plot, element) -> None:
     # Título do Gráfico
     if fig.title:
         fig.title.text_font = "Plus Jakarta Sans"
-        fig.title.text_color = "#f8fafc" # Slate 50
+        fig.title.text_color = "#f8fafc"  # Slate 50
         fig.title.text_font_style = "bold"
         fig.title.text_font_size = "11pt"
 
     # Legenda (se houver)
     for legend in fig.legend:
-        legend.background_fill_color = "rgba(15, 23, 42, 0.7)" # Translúcido
+        legend.background_fill_color = "rgba(15, 23, 42, 0.7)"  # Translúcido
         legend.border_line_color = "rgba(255, 255, 255, 0.1)"
         legend.label_text_font = "Plus Jakarta Sans"
-        legend.label_text_color = "#cbd5e1" # Slate 300
+        legend.label_text_color = "#cbd5e1"  # Slate 300

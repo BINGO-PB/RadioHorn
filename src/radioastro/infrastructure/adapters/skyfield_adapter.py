@@ -78,7 +78,9 @@ class SkyfieldProvider:
         track = []
         for t in times:
             astrometric = observer.at(t).observe(body)
-            alt, az, _ = astrometric.apparent().altaz()
+            apparent = astrometric.apparent()
+            alt, az, _ = apparent.altaz()
+            ra, dec, _ = apparent.radec(epoch="date")
 
             # Separação do Sol — não calcula quando o alvo é o próprio Sol
             if target == "Sun":
@@ -92,6 +94,8 @@ class SkyfieldProvider:
                     "timestamp": t.utc_iso(),
                     "altitude_deg": float(alt.degrees),
                     "azimuth_deg": float(az.degrees),
+                    "ra_deg": float(ra.hours) * 15.0,
+                    "dec_deg": float(dec.degrees),
                     "sun_separation_deg": float(sun_sep)
                     if sun_sep is not None
                     else None,

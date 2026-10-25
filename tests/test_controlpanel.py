@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import numpy as np
+
+from radioastro.application.live_data import SpectrumSnapshot
 from radioastro.interfaces.viewer.config import load_settings, save_settings
 from radioastro.interfaces.viewer.controlpanel import ControlPanel
 
@@ -33,7 +36,7 @@ def test_control_panel_widgets_and_save(settings_file):
     try:
         panel.operator_input.value = "Arthur"
         panel.antenna_input.value = "RTLSDR-Mock"
-        panel.target_input.value = "fake://"
+        panel.source_select.value = "Simulação (fake)"
         panel.freq_input.value = 1422.5
         panel.srate_select.value = 3.2
         panel.gain_slider.value = 45
@@ -66,4 +69,329 @@ def test_control_panel_starts_disconnected(settings_file):
         assert panel.btn_iniciar.disabled is True
         assert panel.btn_parar.disabled is True
     finally:
+        panel.close()
+
+
+def test_source_select_lists_detected_sources(settings_file):
+    """A caixa de fontes sempre oferece a simulação e guarda o target certo."""
+    from radioastro.infrastructure.adapters.rf_sources import FAKE_SOURCE
+
+    panel = ControlPanel(settings_path=settings_file)
+    try:
+        assert FAKE_SOURCE.label in panel.source_select.options
+        panel.source_select.value = FAKE_SOURCE.label
+        assert panel.selected_target() == FAKE_SOURCE.target
+    finally:
+        panel.close()
+
+
+def test_detect_rf_sources_starts_with_simulation():
+    from radioastro.infrastructure.adapters.rf_sources import (
+        FAKE_SOURCE,
+        detect_rf_sources,
+    )
+
+    sources = detect_rf_sources(use_cache=False)
+    assert sources[0] == FAKE_SOURCE
+    # alvos sempre utilizáveis pelo rfstream
+    for source in sources:
+        assert "://" in source.target
+
+
+def test_integrated_spectrum_uses_band_and_time_window(settings_file):
+    """O espectro integrado recorta a banda e integra a janela temporal."""
+    panel = ControlPanel(settings_path=settings_file)
+    try:
+        freqs = np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float32)
+        panel._fft_bins = freqs.size
+        panel._freqs_mhz = freqs
+        panel._history.clear()
+        panel._history.append(
+            (0.0, np.array([10.0, 20.0, 30.0, 40.0], dtype=np.float32))
+        )
+        panel._history.append(
+            (10.0, np.array([20.0, 40.0, 60.0, 80.0], dtype=np.float32))
+        )
+
+        panel.band_slider.start = 1.0
+        panel.band_slider.end = 4.0
+        panel.band_slider.value = (2.0, 3.0)
+
+        panel.window_slider.value = 30
+        band, power = panel.integrated_spectrum()
+        np.testing.assert_allclose(band, [2.0, 3.0])
+        np.testing.assert_allclose(power, [30.0, 45.0])
+
+        # janela curta: só a última amostra entra na integração
+        panel.window_slider.value = 5
+        band, power = panel.integrated_spectrum()
+        np.testing.assert_allclose(band, [2.0, 3.0])
+        np.testing.assert_allclose(power, [40.0, 60.0])
+    finally:
+        panel.close()
+
+
+def test_waterfall_axis_is_elapsed_seconds(settings_file):
+    panel = ControlPanel(settings_path=settings_file)
+    try:
+        freqs = np.linspace(1419.0, 1421.0, 64, dtype=np.float32)
+        panel._on_snapshot(
+            SpectrumSnapshot(
+                frequencies_mhz=freqs, power_db=np.zeros(64, dtype=np.float32)
+            )
+        )
+        _, times, matrix = panel.pipe_waterfall.data
+        assert times[-1] >= 0.0
+        assert np.isnan(matrix[:-1]).all()
+
+        image = panel._plot_waterfall((freqs, times, matrix))
+        labels = [dim.label for dim in image.kdims]
+        assert labels == ["Frequência (MHz)", "Tempo (s)"]
+        assert image.opts.get("plot").kwargs["title"] == "Waterfall"
+    finally:
+        panel.close()
+
+
+def test_control_panel_widgets_follow_plan_layout(settings_file):
+    """Painel SDR: rótulos, tooltip de integração e barra de banda/tempo."""
+    panel = ControlPanel(settings_path=settings_file)
+    try:
+        assert panel.fft_select.name == "Número de Canais Espectrais"
+        assert panel.calib_select.name == "Modo de Observação"
+        assert panel.integ_input.description  # tooltip do tempo de integração
+        assert not hasattr(panel, "window_select")  # Janela FFT saiu dos parâmetros
+        assert panel.band_slider.name.startswith("Banda integrada")
+        assert panel.window_slider.name.startswith("Janela de integração")
+        assert panel.source_select.name == "Fonte RF"
+    finally:
+        panel.close()
+
+
+_OBSERVATION_TOML = """
+[operator]
+name = "Operadora"
+antenna = "Horn 1"
+
+[instrument]
+frequency_mhz = 1420.75
+sample_rate_mhz = 2.4
+gain_db = 40
+
+[processing]
+fft_bins = 1024
+integration_time_sec = 1.5
+window = "blackman"
+remove_dc = true
+calibration_mode = "COLD"
+
+[rfstream]
+target = "uhd://192.168.10.9"
+
+[output]
+filename_prefix = "importada"
+"""
+
+
+class _FakeRecorder:
+    def __init__(self, path, **kwargs):
+        self.path = path
+        self.kwargs = kwargs
+        self.rows_written = 0
+
+    def open(self):
+        pass
+
+    def append(self, *args, **kwargs):
+        pass
+
+
+class _FakeController:
+    running = False
+
+    def __init__(self):
+        self.configured = None
+        self.recorder = None
+
+    def configure(self, **kwargs):
+        self.configured = kwargs
+
+    def start(self, recorder):
+        self.recorder = recorder
+
+    def close(self):
+        pass
+
+
+def test_load_observation_locks_everything_but_mode(settings_file):
+    """TOML carregado preenche os parâmetros e trava tudo menos o modo."""
+    panel = ControlPanel(settings_path=settings_file)
+    try:
+        panel.load_input.value = _OBSERVATION_TOML.encode("utf-8")
+
+        assert panel.operator_input.value == "Operadora"
+        assert panel.antenna_input.value == "Horn 1"
+        assert panel.selected_target() == "uhd://192.168.10.9"
+        assert panel.freq_input.value == 1420.75
+        assert panel.srate_select.value == 2.4
+        assert panel.gain_slider.value == 40
+        assert panel.fft_select.value == 1024
+        assert panel.integ_input.value == 1.5
+        assert panel.calib_select.value == "COLD"
+        assert panel.output_input.value == "importada"
+
+        for widget in (
+            panel.source_select,
+            panel.btn_scan,
+            panel.freq_input,
+            panel.srate_select,
+            panel.gain_slider,
+            panel.fft_select,
+            panel.integ_input,
+            panel.output_input,
+            panel.load_input,
+        ):
+            assert widget.disabled, (widget, "deveria ficar travado")
+        assert not panel.calib_select.disabled
+        assert panel.btn_unlock.visible
+
+        panel._on_unlock_observation()
+        # a sequência carregada continua valendo (janela/remove_dc), mas edição liberada
+        assert panel._loaded_settings is not None
+        assert not panel.source_select.disabled
+        assert not panel.freq_input.disabled
+        assert not panel.btn_unlock.visible
+    finally:
+        panel.close()
+
+
+def test_load_configuration_keeps_widgets_editable(settings_file):
+    """Configuração completa: preenche e continua editável."""
+    panel = ControlPanel(settings_path=settings_file)
+    try:
+        panel.config_input.value = _OBSERVATION_TOML.encode("utf-8")
+
+        assert panel.freq_input.value == 1420.75
+        assert panel.selected_target() == "uhd://192.168.10.9"
+        assert panel.operator_input.value == "Operadora"
+        assert not panel.freq_input.disabled
+        assert not panel.source_select.disabled
+        assert not panel.btn_unlock.visible
+        # a configuração carregada passa a ser a base para salvar/observar
+        assert panel.settings["rfstream"]["target"] == "uhd://192.168.10.9"
+        assert panel.settings["processing"]["window"] == "blackman"
+        assert panel._effective_processing()["remove_dc"] is True
+    finally:
+        panel.close()
+
+
+def test_unlock_keeps_loaded_processing(settings_file):
+    """Após liberar a edição a janela/remove_dc do TOML ainda vão ao rfstream."""
+    panel = ControlPanel(settings_path=settings_file)
+    try:
+        panel.load_input.value = _OBSERVATION_TOML.encode("utf-8")
+        panel._on_unlock_observation()
+        panel.freq_input.value = 1419.0
+
+        processing = panel._effective_processing()
+        assert processing["window"] == "blackman"
+        assert processing["remove_dc"] is True
+
+        panel._on_salvar()
+        loaded = load_settings(settings_file)
+        assert loaded["instrument"]["frequency_mhz"] == 1419.0
+        assert loaded["processing"]["window"] == "blackman"
+        assert loaded["processing"]["remove_dc"] is True
+    finally:
+        panel.close()
+
+
+def test_loaded_observation_reaches_rfstream(settings_file, monkeypatch):
+    """Janela/remove_dc do TOML chegam ao configure da aquisição."""
+    from radioastro.interfaces.viewer import controlpanel as cp
+
+    monkeypatch.setattr(cp, "SdhdfRecorder", _FakeRecorder)
+    results = []
+
+    class _NoRecorderHistory(_FakeRecorder):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            results.append(self)
+
+    monkeypatch.setattr(cp, "SdhdfRecorder", _NoRecorderHistory)
+
+    panel = ControlPanel(settings_path=settings_file)
+    controller = _FakeController()
+    monkeypatch.setattr(panel, "_controller_for_target", lambda: controller)
+    try:
+        panel.load_input.value = _OBSERVATION_TOML.encode("utf-8")
+        panel._on_iniciar()
+
+        assert controller.configured is not None
+        assert controller.configured["window"] == "blackman"
+        assert controller.configured["remove_dc"] is True
+        assert controller.configured["center_frequency_hz"] == 1420.75e6
+        assert controller.recorder.kwargs["metadata"]["modo_observacao"] == "COLD"
+    finally:
+        panel.close()
+
+
+def test_waterfall_plot_survives_empty_observation(settings_file):
+    """Antes da primeira integração o eixo de tempo é degenerado (sem divisão
+    por zero no hv.Image)."""
+    panel = ControlPanel(settings_path=settings_file)
+    try:
+        element = panel._plot_waterfall(
+            (panel._freqs_mhz, panel._waterfall_times, panel._waterfall)
+        )
+        assert element.kdims[1].name == "Tempo (s)"
+        left, bottom, right, top = element.bounds.lbrt()
+        assert top > bottom and right > left
+    finally:
+        panel.close()
+
+
+_FULL_CONFIG_TOML = """
+[operator]
+name = "Raphael"
+antenna = "Minihorn-01"
+
+[instrument]
+frequency_mhz = 1420.4
+sample_rate_mhz = 2.4
+gain_db = 30
+
+[processing]
+fft_bins = 8192
+integration_time_sec = 0.5
+window = "hann"
+remove_dc = true
+calibration_mode = "SKY"
+
+[rfstream]
+target = "fake://"
+publish_hz = 12.0
+history_rows = 500
+control_timeout = 4.0
+
+[output]
+filename_prefix = "sequencia"
+directory = "./observacoes_teste"
+"""
+
+
+def test_loaded_configuration_reaches_rfstream_controller(settings_file):
+    """A sequência carregada define como o rfstream é instanciado."""
+    panel = ControlPanel(settings_path=settings_file)
+    try:
+        panel.config_input.value = _FULL_CONFIG_TOML.encode("utf-8")
+
+        controller = panel._controller_for_target()
+        assert controller.config.target == "fake://"
+        assert controller.config.publish_hz == 12.0
+        assert controller.config.history_rows == 500
+        assert controller.config.timeout == 4.0
+        assert panel._effective_processing()["fft_bins"] == 8192
+    finally:
+        if panel.controller is not None:
+            panel.controller.close()
         panel.close()

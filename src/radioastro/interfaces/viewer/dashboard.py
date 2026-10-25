@@ -17,7 +17,7 @@ import panel as pn
 
 from radioastro.application.live_data import LiveDataHub, SpectrumSnapshot
 from radioastro.interfaces.viewer.config import load_settings
-from radioastro.interfaces.viewer.design_system import apply_plot_theme
+from radioastro.interfaces.viewer.design_system import PALETTE, apply_plot_theme
 
 pn.extension(notifications=True)
 hv.extension("bokeh")
@@ -203,7 +203,7 @@ class Dashboard:
             ).opts(color="lightskyblue", alpha=0.4, line_width=1)
             curve_avg = hv.Curve(
                 (freqs, avg), "Frequência (MHz)", "Potência (dB)", label="Integrado"
-            ).opts(color="#06b6d4", line_width=2.5)
+            ).opts(color=PALETTE["acento_1"], line_width=2.5)
             return (curve_live * curve_avg).opts(
                 title="Espectro de Potência (Hz)",
                 show_legend=True,
@@ -244,7 +244,7 @@ class Dashboard:
         def make_freq_profile(data):
             freqs, profile = data
             return hv.Curve((freqs, profile)).opts(
-                color="#2ecc71",
+                color=PALETTE["acento_2"],
                 line_width=1.5,
                 height=140,
                 responsive=True,
@@ -261,7 +261,7 @@ class Dashboard:
         def make_time_profile(data):
             profile, times = data
             return hv.Curve((profile, times)).opts(
-                color="#e74c3c",
+                color=PALETTE["tempo"],
                 line_width=1.5,
                 width=220,
                 height=350,
@@ -294,7 +294,7 @@ class Dashboard:
                 sizing_mode="stretch_width",
             ),
             title="Controles de Visualização",
-            header_color="#f8fafc",
+            header_color=PALETTE["superficie"],
             collapsible=True,
             sizing_mode="stretch_width",
         )

@@ -68,7 +68,31 @@ def test_recorder_refuses_overwrite(tmp_path):
 
 def test_recorder_rejects_wrong_channel_count(tmp_path):
     path = tmp_path / "obs.hdf"
-    recorder = SdhdfRecorder(path, channels=8, center_frequency_hz=1420e6, sample_rate_hz=1e6)
+    recorder = SdhdfRecorder(
+        path, channels=8, center_frequency_hz=1420e6, sample_rate_hz=1e6
+    )
     recorder.open()
     with pytest.raises(ValueError):
         recorder.append(np.zeros((1, 4)), timestamps=[0.0], frequencies_hz=np.arange(8))
+
+
+@pytest.mark.parametrize("mode", ["SKY", "COLD", "HOT"])
+def test_calibration_mode_is_written(tmp_path, mode):
+    """O modo escolhido no painel vira CALIBRATION_MODE no SDHDF."""
+    path = tmp_path / f"{mode.lower()}.hdf"
+    channels = 32
+    frequencies = np.linspace(1419e6, 1421e6, channels)
+    with SdhdfRecorder(
+        path,
+        channels=channels,
+        center_frequency_hz=1420e6,
+        sample_rate_hz=2e6,
+        metadata={"modo_observacao": mode},
+    ) as recorder:
+        recorder.append(
+            np.ones((1, channels)),
+            timestamps=[time.time()],
+            frequencies_hz=frequencies,
+        )
+
+    assert SdhdfProvider().metadados(path)["modo_observacao"] == mode

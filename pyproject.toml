@@ -52,6 +52,7 @@ dependencies = [
     "tomli-w>=1.0",
     "tqdm>=4.66",
     "click>=8.1",
+    "geoviews>=1.12",
 ]
 
 [project.optional-dependencies]
@@ -167,6 +168,8 @@ module = [
     "uhd.*",
     "rtlsdr.*",
     "holoviews.*",
+    "geoviews.*",
+    "cartopy.*",
     "panel.*",
 ]
 ignore_missing_imports = true
