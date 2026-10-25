@@ -74,6 +74,82 @@ def _node_data(document: SdhdfDocument, path: str) -> Any:
     return data.load() if isinstance(data, LazyDataset) else data
 
 
+def _blocos_from_history(document: SdhdfDocument) -> list[dict[str, Any]]:
+    """Blocos de aquisição por modo: (modo, primeira linha, linha final).
+
+    O recorder grava ``modo=X`` ao abrir e ``integrations=N`` (acumulado) ao
+    fechar; com isso é possível separar, no mesmo arquivo, o trecho de
+    calibração (HOT/COLD) do trecho de astronomy (SKY).
+    """
+    try:
+        rows = _node_data(document, HISTORY_PATH)
+    except (KeyError, TypeError):
+        return []
+    array = np.asarray(rows)
+    names = array.dtype.names or ()
+    column = next((n for n in names if n.upper() == "PROCESS_ARGUMENTS"), None)
+    if column is None:
+        return []
+
+    modo: str | None = None
+    anterior = 0
+    blocos: list[dict[str, Any]] = []
+    for value in array[column]:
+        for chunk in str(_decode(value) or "").split():
+            if chunk.startswith("modo="):
+                modo = chunk.split("=", 1)[1].upper()
+            elif chunk.startswith("integrations="):
+                try:
+                    total = int(chunk.split("=", 1)[1])
+                except ValueError:
+                    continue
+                if modo and total > anterior:
+                    blocos.append({"modo": modo, "inicio": anterior, "fim": total})
+                anterior = max(anterior, total)
+    return blocos
+
+
+def _modos_from_history(document: SdhdfDocument) -> list[str]:
+    """Modos de observação registrados no histórico (ordem de aquisição)."""
+    try:
+        rows = _node_data(document, HISTORY_PATH)
+    except (KeyError, TypeError):
+        return []
+    array = np.asarray(rows)
+    names = array.dtype.names or ()
+    column = next((n for n in names if n.upper() == "PROCESS_ARGUMENTS"), None)
+    if column is None:
+        return []
+    modos: list[str] = []
+    for value in array[column]:
+        texto = str(_decode(value) or "")
+        for chunk in texto.split():
+            if chunk.startswith("modo="):
+                modo = chunk.split("=", 1)[1].upper()
+                if modo and modo != "NONE" and modo not in modos:
+                    modos.append(modo)
+    return modos
+
+
+def _fonte_from_history(document: SdhdfDocument) -> str:
+    """Extrai a fonte RF gravada em ``metadata/history`` (arguments=fonte=...)."""
+    try:
+        rows = _node_data(document, HISTORY_PATH)
+    except (KeyError, TypeError):
+        return "N/A"
+    array = np.asarray(rows)
+    names = array.dtype.names or ()
+    column = next((n for n in names if n.upper() == "PROCESS_ARGUMENTS"), None)
+    if column is None:
+        return "N/A"
+    for value in array[column]:
+        text = _decode(value) or ""
+        for chunk in str(text).split():
+            if chunk.startswith("fonte="):
+                return chunk.split("=", 1)[1] or "N/A"
+    return "N/A"
+
+
 def _header(document: SdhdfDocument) -> dict[str, Any]:
     """Metadata mapped to the keys the GUI already consumes."""
     header = _row_dict(_node_data(document, HEADER_PATH))
@@ -89,6 +165,9 @@ def _header(document: SdhdfDocument) -> dict[str, Any]:
         "status": header.get("OBSERVATION_STATUS"),
         "integracoes": band.get("NUMBER_OF_INTEGRATIONS"),
         "canais": band.get("NUMBER_OF_CHANNELS"),
+        "fonte": _fonte_from_history(document),
+        "modos": _modos_from_history(document),
+        "blocos": _blocos_from_history(document),
         "raw": {**header, **band},
     }
 
@@ -229,7 +308,8 @@ class SdhdfRecorder:
         if self.resume:
             if not exists:
                 raise FileNotFoundError(f"não há observação para retomar: {self.path}")
-            header = factory.read_sdhdf(self.path, lazy=True)
+            # lazy=False fecha o handle: anexar exige o arquivo livre para escrita
+            header = factory.read_sdhdf(self.path, lazy=False)
             self._utc_start = self._parse_utc(_header(header)["utc_start"])
             with h5py.File(self.path, "r") as handle:
                 self._rows_written = int(handle[DATA_PATH].shape[0])
@@ -255,14 +335,25 @@ class SdhdfRecorder:
                 description="Console científico Minihorn",
                 version="0.2.0",
             )
-            factory.record_history(
-                self.path,
-                process=PROCESS_NAME,
-                description="Início da aquisição",
-                arguments=f"center={self.center_frequency_hz:.0f}Hz sr={self.sample_rate_hz:.0f}Hz",
-                host=socket.gethostname(),
-            )
             self._rows_written = 0
+
+        # Registro de proveniência em toda abertura (inclusive anexando a um
+        # arquivo existente, o que permite guardar calibração e astronomy no
+        # mesmo HDF e ainda saber qual modo gerou cada bloco).
+        factory.record_history(
+            self.path,
+            process=PROCESS_NAME,
+            description=(
+                "Continuação da aquisição" if self.resume else "Início da aquisição"
+            ),
+            arguments=(
+                f"center={self.center_frequency_hz:.0f}Hz "
+                f"sr={self.sample_rate_hz:.0f}Hz "
+                f"fonte={self.metadata.get('fonte', 'desconhecida')} "
+                f"modo={self.metadata.get('modo_observacao', 'SKY')}"
+            ),
+            host=socket.gethostname(),
+        )
 
         self._epoch = self._utc_start.timestamp()
         self._opened = True

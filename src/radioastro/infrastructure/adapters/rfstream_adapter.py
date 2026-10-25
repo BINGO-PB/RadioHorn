@@ -14,13 +14,15 @@ from __future__ import annotations
 import queue
 import threading
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from rfstream import ClientState, ObservationService, ObservationSettings, RFStatus
 
 from radioastro.application.live_data import LiveDataHub, SpectrumSnapshot
-from radioastro.infrastructure.adapters.sdhdf_adapter import SdhdfRecorder
+
+if TYPE_CHECKING:  # h5py só é necessário quando há gravação de verdade
+    from radioastro.infrastructure.adapters.sdhdf_adapter import SdhdfRecorder
 
 
 class RFStreamError(RuntimeError):

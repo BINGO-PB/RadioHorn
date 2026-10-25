@@ -265,10 +265,11 @@ def test_load_observation_locks_everything_but_mode(settings_file):
 
 
 def test_load_configuration_keeps_widgets_editable(settings_file):
-    """Configuração completa: preenche e continua editável."""
+    """Com "travar" desligado o TOML preenche e os parâmetros seguem editáveis."""
     panel = ControlPanel(settings_path=settings_file)
     try:
-        panel.config_input.value = _OBSERVATION_TOML.encode("utf-8")
+        panel.chk_lock_import.value = False
+        panel.load_input.value = _OBSERVATION_TOML.encode("utf-8")
 
         assert panel.freq_input.value == 1420.75
         assert panel.selected_target() == "uhd://192.168.10.9"
@@ -309,15 +310,7 @@ def test_loaded_observation_reaches_rfstream(settings_file, monkeypatch):
     """Janela/remove_dc do TOML chegam ao configure da aquisição."""
     from radioastro.interfaces.viewer import controlpanel as cp
 
-    monkeypatch.setattr(cp, "SdhdfRecorder", _FakeRecorder)
-    results = []
-
-    class _NoRecorderHistory(_FakeRecorder):
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, **kwargs)
-            results.append(self)
-
-    monkeypatch.setattr(cp, "SdhdfRecorder", _NoRecorderHistory)
+    monkeypatch.setattr(cp, "_recorder_class", lambda: _FakeRecorder)
 
     panel = ControlPanel(settings_path=settings_file)
     controller = _FakeController()
@@ -343,7 +336,7 @@ def test_waterfall_plot_survives_empty_observation(settings_file):
         element = panel._plot_waterfall(
             (panel._freqs_mhz, panel._waterfall_times, panel._waterfall)
         )
-        assert element.kdims[1].name == "Tempo (s)"
+        assert element.kdims[1].label == "Tempo (s)"
         left, bottom, right, top = element.bounds.lbrt()
         assert top > bottom and right > left
     finally:
@@ -383,7 +376,8 @@ def test_loaded_configuration_reaches_rfstream_controller(settings_file):
     """A sequência carregada define como o rfstream é instanciado."""
     panel = ControlPanel(settings_path=settings_file)
     try:
-        panel.config_input.value = _FULL_CONFIG_TOML.encode("utf-8")
+        panel.chk_lock_import.value = False
+        panel.load_input.value = _FULL_CONFIG_TOML.encode("utf-8")
 
         controller = panel._controller_for_target()
         assert controller.config.target == "fake://"
@@ -394,4 +388,92 @@ def test_loaded_configuration_reaches_rfstream_controller(settings_file):
     finally:
         if panel.controller is not None:
             panel.controller.close()
+        panel.close()
+
+
+def test_arpls_baseline_acompanha_o_pedestal():
+    """O arPLS acha o pedestal sem comer a linha de emissão."""
+    from radioastro.interfaces.viewer.controlpanel import arpls_baseline
+
+    x = np.linspace(0.0, 10.0, 512)
+    pedestal = -70.0 + 0.5 * np.sin(x)
+    linha = 12.0 * np.exp(-((x - 5.0) ** 2) / 0.1)
+
+    baseline = arpls_baseline(pedestal + linha)
+
+    assert abs(np.median(baseline) + 70.0) < 1.0
+    no_pico = np.abs(x - 5.0) > 0.5
+    assert np.allclose(baseline[no_pico], pedestal[no_pico], atol=1.5)
+
+
+def test_estatistica_media_ou_mediana_no_espectro_integrado(settings_file):
+    """ "Estatística" troca a agregação no tempo e o readout mostra baseline/min/mediana/max."""
+    panel = ControlPanel(settings_path=settings_file)
+    try:
+        freqs = np.array([1.0, 2.0, 3.0], dtype=np.float32)
+        panel._fft_bins = freqs.size
+        panel._freqs_mhz = freqs
+        panel._history.clear()
+        panel._history.append((0.0, np.array([10.0, 10.0, 10.0], dtype=np.float32)))
+        panel._history.append((10.0, np.array([30.0, 30.0, 30.0], dtype=np.float32)))
+        panel.band_slider.start, panel.band_slider.end = 1.0, 3.0
+        panel.band_slider.value = (1.0, 3.0)
+        panel.window_slider.value = 30
+
+        _, media = panel.integrated_spectrum()
+        np.testing.assert_allclose(media, [20.0, 20.0, 20.0])
+
+        panel.stat_select.value = "Mediana"
+        _, mediana = panel.integrated_spectrum()
+        np.testing.assert_allclose(mediana, [20.0, 20.0, 20.0])
+
+        # com três amostras a mediana ignora o valor extremo
+        panel._history.append((20.0, np.array([100.0, 100.0, 100.0], dtype=np.float32)))
+        _, mediana = panel.integrated_spectrum()
+        _, media = (
+            lambda: (
+                panel.stat_select.__setattr__("value", "Média"),
+                panel.integrated_spectrum(),
+            )[1]
+        )()
+
+        np.testing.assert_allclose(mediana, [30.0, 30.0, 30.0])
+        assert media[0] > mediana[0]
+
+        stats = panel.spectrum_stats(mediana)
+        assert stats["min"] <= stats["median"] <= stats["max"]
+        assert "baseline" in panel.stats_pane.object
+        assert "mediana" in panel.stats_pane.object
+    finally:
+        panel.close()
+
+
+def test_espectro_integrado_desenha_baseline_min_mediana_max(settings_file):
+    """O gráfico do espectro integrado traz as linhas de referência."""
+    panel = ControlPanel(settings_path=settings_file)
+    try:
+        dados = {
+            "freqs": np.array([1.0, 2.0, 3.0]),
+            "valores": np.array([10.0, 20.0, 30.0]),
+            "stats": {"baseline": 10.0, "min": 10.0, "median": 20.0, "max": 30.0},
+            "subtraindo": False,
+            "unidade": "dB",
+            "calibrado": False,
+        }
+        element = panel._plot_espectro(dados)
+        assert len(element) == 4  # curva + mediana + min + max
+
+        # valores já subtraídos, com a unidade calibrada em kelvin
+        calibrado = {
+            **dados,
+            "valores": np.array([0.0, 10.0, 20.0]),
+            "subtraindo": True,
+            "unidade": "K",
+            "calibrado": True,
+        }
+        sub = panel._plot_espectro(calibrado)
+        curva = sub.get(0)
+        np.testing.assert_allclose(curva.dimension_values(1), [0.0, 10.0, 20.0])
+        assert "T_A" in curva.opts.get("plot").kwargs["title"]
+    finally:
         panel.close()

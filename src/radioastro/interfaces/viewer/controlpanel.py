@@ -12,13 +12,22 @@ import tomllib
 from collections import deque
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import holoviews as hv
 import numpy as np
 import panel as pn
 from holoviews.streams import Pipe
 
+from radioastro.application.calibration import (
+    Calibracao,
+    arpls_baseline,
+    baseline_da_janela_mais_quieta,
+    baseline_da_selecao,
+    calibracao_de_arquivos,
+    calibracao_do_arquivo,
+    descrever,
+)
 from radioastro.application.live_data import LiveDataHub, SpectrumSnapshot
 from radioastro.domain.shared.paths import get_observations_dir
 from radioastro.infrastructure.adapters.rf_sources import (
@@ -30,14 +39,38 @@ from radioastro.infrastructure.adapters.rfstream_adapter import (
     RFStreamController,
     RFStreamError,
 )
-from radioastro.infrastructure.adapters.sdhdf_adapter import SdhdfRecorder
 from radioastro.interfaces.viewer.config import load_settings, save_settings
 from radioastro.interfaces.viewer.design_system import PALETTE, apply_plot_theme
+
+if TYPE_CHECKING:  # evita carregar h5py na abertura do console
+    from radioastro.infrastructure.adapters.sdhdf_adapter import SdhdfRecorder
 
 pn.extension(notifications=True)
 hv.extension("bokeh")
 
+
+def _recorder_class():
+    """Classe de gravação SDHDF, importada só quando a observação começa."""
+    from radioastro.infrastructure.adapters.sdhdf_adapter import SdhdfRecorder
+
+    return SdhdfRecorder
+
+
 _WATERFALL_ROWS = 100
+
+# kdims únicos por gráfico: o HoloViews compartilha ranges entre plots do mesmo
+# documento quando as dimensões têm o mesmo nome, o que deixava o espectro
+# integrado fora da escala do waterfall/dashboard.
+_SPECTRUM_KDIMS = [hv.Dimension("freq_integrada_mhz", label="Frequência (MHz)")]
+_SPECTRUM_VDIMS = [hv.Dimension("potencia_integrada_db", label="Potência (dB)")]
+_WATERFALL_KDIMS = [
+    hv.Dimension("freq_waterfall_mhz", label="Frequência (MHz)"),
+    hv.Dimension("tempo_waterfall_s", label="Tempo (s)"),
+]
+_WATERFALL_VDIMS = [hv.Dimension("potencia_waterfall_db", label="Potência (dB)")]
+_PLOT_TOOLS = ["hover", "save", "pan", "wheel_zoom", "reset"]
+
+
 # Quantas espectros ficam retidos para a integração por janela de tempo.
 _HISTORY_LIMIT = 4000
 _DEFAULT_INTEGRATION_WINDOW_S = 10
@@ -74,7 +107,16 @@ class ControlPanel:
         self._history: deque[tuple[float, np.ndarray]] = deque(maxlen=_HISTORY_LIMIT)
         self._elapsed_origin = time.monotonic()
 
-        self.pipe_espectro = Pipe(data=(self._freqs_mhz, np.zeros(self._fft_bins)))
+        self.pipe_espectro = Pipe(
+            data={
+                "freqs": self._freqs_mhz,
+                "valores": np.zeros(self._fft_bins),
+                "stats": {"baseline": 0.0, "min": 0.0, "median": 0.0, "max": 0.0},
+                "subtraindo": False,
+                "unidade": "dB",
+                "calibrado": False,
+            }
+        )
         self.pipe_waterfall = Pipe(
             data=(self._freqs_mhz, self._waterfall_times, self._waterfall)
         )
@@ -149,6 +191,50 @@ class ControlPanel:
             value=(low, high),
             step=0.01,
         )
+        self.stat_select = pn.widgets.Select(
+            name="Estatística",
+            options=["Média", "Mediana"],
+            value="Média",
+            width=140,
+        )
+        self.chk_baseline = pn.widgets.Switch(
+            name="Subtrair baseline (arPLS)",
+            value=False,
+        )
+        self.stats_pane = pn.pane.Markdown(
+            "*Aguardando integração...*", styles={"font-size": "11px"}
+        )
+
+        # Calibração (HOT/COLD) e captura de baseline
+        self._calibracao: Calibracao | None = None
+        self._baseline: np.ndarray | None = None
+        self._baseline_origem = ""
+        # Raster não tem box_select: a "seleção" é a área visível do waterfall
+        self.range_stream = hv.streams.RangeXY()
+        self.btn_calibracao = pn.widgets.Button(
+            name="Carregar calibração HOT/COLD",
+            button_type="light",
+            width=280,
+        )
+        self.chk_calibrate = pn.widgets.Switch(
+            name="Calibrado (T_A)", value=False, disabled=True
+        )
+        self.calib_pane = pn.pane.Markdown(
+            "*Sem calibração carregada.*", styles={"font-size": "11px"}
+        )
+        self.btn_baseline_auto = pn.widgets.Button(
+            name="Baseline automática (5 min)",
+            button_type="light",
+            width=210,
+        )
+        self.btn_baseline_manual = pn.widgets.Button(
+            name="Baseline da área visível",
+            button_type="light",
+            width=180,
+        )
+        self.baseline_pane = pn.pane.Markdown(
+            "*Sem baseline capturada.*", styles={"font-size": "11px"}
+        )
         self.window_slider = pn.widgets.IntSlider(
             name="Janela de integração (s)",
             start=1,
@@ -165,6 +251,21 @@ class ControlPanel:
             f"**Destino:** `{self._output_directory()}`", styles={"font-size": "11px"}
         )
 
+        # Arquivo HDF que recebe a aquisição: novo (por prefixo) ou existente,
+        # o que permite guardar calibração e astronomy no mesmo arquivo.
+        self.target_file_select = pn.widgets.Select(
+            name="Arquivo HDF da observação",
+            options={"Novo arquivo (prefixo abaixo)": ""},
+            value="",
+            sizing_mode="stretch_width",
+        )
+        self.btn_atualizar_arquivos = pn.widgets.Button(
+            name="Atualizar lista",
+            button_type="default",
+            icon="refresh",
+            width=280,
+        )
+
         # Importa uma observação completa (TOML) e trava os parâmetros
         self.load_input = pn.widgets.FileInput(
             accept=".toml", sizing_mode="stretch_width", margin=(0, 0, 0, 0)
@@ -175,8 +276,8 @@ class ControlPanel:
             width=280,
             visible=False,
         )
-        self.config_input = pn.widgets.FileInput(
-            accept=".toml", sizing_mode="stretch_width", margin=(0, 0, 0, 0)
+        self.chk_lock_import = pn.widgets.Switch(
+            name="Travar parâmetros ao carregar", value=True
         )
         self._loaded_settings: dict[str, Any] | None = None
 
@@ -210,10 +311,17 @@ class ControlPanel:
 
         self.band_slider.param.watch(self._on_integration_change, "value")
         self.window_slider.param.watch(self._on_integration_change, "value")
+        self.stat_select.param.watch(self._on_integration_change, "value")
+        self.chk_baseline.param.watch(self._on_integration_change, "value")
+        self.chk_calibrate.param.watch(self._on_integration_change, "value")
+        self.calib_select.param.watch(self._on_calib_mode_change, "value")
+        self.btn_calibracao.on_click(self._on_carregar_calibracao)
+        self.btn_baseline_auto.on_click(self._on_capturar_baseline_auto)
+        self.btn_baseline_manual.on_click(self._on_capturar_baseline_manual)
 
         self.load_input.param.watch(self._on_load_observation, "value")
+        self.btn_atualizar_arquivos.on_click(self._atualizar_arquivos_alvo)
         self.btn_unlock.on_click(self._on_unlock_observation)
-        self.config_input.param.watch(self._on_load_config, "value")
 
         self.btn_checar.on_click(self._on_checar)
         self.btn_iniciar.on_click(self._on_iniciar)
@@ -273,7 +381,11 @@ class ControlPanel:
             self.band_slider.value = (low, high)
 
     def integrated_spectrum(self) -> tuple[np.ndarray, np.ndarray]:
-        """Integra a banda selecionada ao longo da janela temporal escolhida."""
+        """Integra a banda selecionada ao longo da janela temporal escolhida.
+
+        A agregação no tempo segue o seletor *Estatística* (média ou mediana):
+        a mediana descarta spikes de RFI, a média preserva o valor esperado.
+        """
         freqs = np.asarray(self._freqs_mhz, dtype=float)
         window = float(self.window_slider.value)
         if self._history:
@@ -290,25 +402,333 @@ class ControlPanel:
         mask = (freqs >= low) & (freqs <= high)
         if not mask.any():
             mask = np.ones(freqs.size, dtype=bool)
-        return freqs[mask], np.nanmean(matrix[:, mask], axis=0)
+        aggregator = np.nanmedian if self.stat_select.value == "Mediana" else np.nanmean
+        return freqs[mask], aggregator(matrix[:, mask], axis=0)
+
+    def spectrum_stats(self, power: np.ndarray) -> dict[str, float]:
+        """Baseline (arPLS), mínimo, mediana e máximo do espectro integrado."""
+        values = np.asarray(power, dtype=float)
+        finite = values[np.isfinite(values)]
+        if finite.size == 0:
+            return {"baseline": 0.0, "min": 0.0, "median": 0.0, "max": 0.0}
+        baseline = arpls_baseline(values)
+        finite_baseline = baseline[np.isfinite(baseline)]
+        return {
+            "baseline": (
+                float(np.median(finite_baseline)) if finite_baseline.size else 0.0
+            ),
+            "min": float(finite.min()),
+            "median": float(np.median(finite)),
+            "max": float(finite.max()),
+        }
+
+    # -- calibração e baseline ---------------------------------------------
+
+    def _atualizar_arquivos_alvo(self, event=None) -> None:
+        """Recarrega a lista de HDF disponíveis para anexar."""
+        raiz = Path(self._output_directory()).expanduser()
+        opcoes: dict[str, str] = {"Novo arquivo (prefixo abaixo)": ""}
+        if raiz.is_dir():
+            for caminho in sorted(
+                [*raiz.glob("*.hdf"), *raiz.glob("*.h5")],
+                key=lambda item: item.stat().st_mtime,
+                reverse=True,
+            ):
+                opcoes[caminho.name] = str(caminho)
+        atual = self.target_file_select.value
+        self.target_file_select.options = opcoes
+        if atual not in opcoes.values():
+            self.target_file_select.value = ""
+
+    def _arquivo_da_observacao(self) -> tuple[Path, bool]:
+        """Caminho de gravação e se ele deve ser anexado (resume)."""
+        alvo = str(self.target_file_select.value or "")
+        if alvo and Path(alvo).is_file():
+            return Path(alvo), True
+        return self._observation_path(), False
+
+    def _provider(self):
+        """Leitor SDHDF sob demanda (h5py fora do caminho de abertura)."""
+        from radioastro.infrastructure.adapters.sdhdf_adapter import SdhdfProvider
+
+        if not hasattr(self, "_sdhdf_provider"):
+            self._sdhdf_provider = SdhdfProvider()
+        return self._sdhdf_provider
+
+    def _arquivos_por_modo(self, modos: set[str]) -> dict[str, Path]:
+        """Arquivos mais recentes do diretório de observações por modo."""
+        raiz = Path(self._output_directory()).expanduser()
+        if not raiz.is_dir():
+            return {}
+        achados: dict[str, Path] = {}
+        for caminho in sorted(
+            [*raiz.glob("*.hdf"), *raiz.glob("*.h5")],
+            key=lambda item: item.stat().st_mtime,
+            reverse=True,
+        ):
+            try:
+                modo = str(
+                    self._provider().metadados(caminho).get("modo_observacao") or ""
+                ).upper()
+            except Exception:  # arquivo em gravação/corrompido
+                continue
+            if modo in modos and modo not in achados:
+                achados[modo] = caminho
+            if len(achados) == len(modos):
+                break
+        return achados
+
+    def _on_carregar_calibracao(self, event=None) -> None:
+        """Calibra com um HDF que já tem HOT+COLD, ou com dois arquivos."""
+        raiz = Path(self._output_directory()).expanduser()
+        arquivos = (
+            sorted(
+                [*raiz.glob("*.hdf"), *raiz.glob("*.h5")],
+                key=lambda item: item.stat().st_mtime,
+                reverse=True,
+            )
+            if raiz.is_dir()
+            else []
+        )
+
+        calibracao: Calibracao | None = None
+        origem = ""
+        # 1) um único arquivo com calibração e astronomy juntos
+        for caminho in arquivos:
+            try:
+                metadados = self._provider().metadados(caminho)
+            except Exception:
+                continue
+            modos = set(metadados.get("modos") or [metadados.get("modo_observacao")])
+            if {"HOT", "COLD"} <= {str(modo).upper() for modo in modos}:
+                try:
+                    calibracao = calibracao_do_arquivo(caminho)
+                    origem = f"arquivo único `{caminho.name}`"
+                    break
+                except Exception:
+                    continue
+
+        # 2) dois arquivos separados (HOT e COLD mais recentes)
+        if calibracao is None:
+            por_modo = self._arquivos_por_modo({"HOT", "COLD"})
+            if set(por_modo) == {"HOT", "COLD"}:
+                try:
+                    calibracao = calibracao_de_arquivos(
+                        por_modo["HOT"], por_modo["COLD"]
+                    )
+                    origem = (
+                        f"HOT `{por_modo['HOT'].name}` · COLD `{por_modo['COLD'].name}`"
+                    )
+                except Exception as exc:
+                    self.calib_pane.object = f"*Falha ao calibrar:* `{exc}`"
+
+        if calibracao is None:
+            self._calibracao = None
+            self.chk_calibrate.disabled = True
+            if not origem:
+                self.calib_pane.object = (
+                    "*Grave observações HOT e COLD (podem estar no mesmo HDF) para "
+                    "calibrar.*"
+                )
+            if pn.state.notifications:
+                pn.state.notifications.warning(
+                    "Sem calibração: grave HOT e COLD antes de calibrar."
+                )
+            return
+
+        self._calibracao = calibracao
+        resumo = descrever(calibracao)
+        self.calib_pane.object = f"{resumo['texto']}  \n{origem}"
+        self.chk_calibrate.disabled = False
+        self._push_integrated()
+        if pn.state.notifications:
+            pn.state.notifications.success("Calibração carregada.")
+
+    def _on_calib_mode_change(self, event=None) -> None:
+        """Calibrar só faz sentido em modo SKY (céu) com calibração carregada."""
+        self.chk_calibrate.disabled = (
+            self._calibracao is None or str(self.calib_select.value).upper() != "SKY"
+        )
+        if self.chk_calibrate.disabled and self.chk_calibrate.value:
+            self.chk_calibrate.value = False
+        self._push_integrated()
+
+    def _on_capturar_baseline_auto(self, event=None) -> None:
+        """Baseline arPLS dos 5 minutos mais quietos da observação."""
+        baseline, inicio = baseline_da_janela_mais_quieta(self._history)
+        if baseline is None:
+            self.baseline_pane.object = (
+                "*Sem histórico suficiente para capturar a baseline.*"
+            )
+            return
+        self._baseline = np.asarray(baseline, dtype=float)
+        self._baseline_origem = f"automática · janela a partir de {inicio:.0f} s"
+        self.baseline_pane.object = (
+            f"**Baseline capturada** ({self._baseline_origem}) · "
+            f"nível {float(np.nanmedian(self._baseline)):.1f} dB"
+        )
+        self.chk_baseline.value = True
+        self._push_integrated()
+
+    def _on_capturar_baseline_manual(self, event=None) -> None:
+        """Baseline a partir da área visível do waterfall (dê zoom no trecho quieto)."""
+        x_range = getattr(self.range_stream, "x_range", None)
+        y_range = getattr(self.range_stream, "y_range", None)
+        if not x_range or not y_range:
+            self.baseline_pane.object = (
+                "*Aproxime o waterfall na região desejada (zoom/pan) e repita.*"
+            )
+            return
+        x0, x1 = x_range
+        y0, y1 = y_range
+        baseline = baseline_da_selecao(
+            self._history,
+            tempo_min=float(y0),
+            tempo_max=float(y1),
+            freq_min=float(x0),
+            freq_max=float(x1),
+            frequencies_mhz=self._freqs_mhz,
+        )
+        if baseline is None:
+            self.baseline_pane.object = "*A seleção não tem integrações; escolha um retângulo dentro do waterfall.*"
+            return
+        self._baseline = np.asarray(baseline, dtype=float)
+        self._baseline_origem = f"manual · {x0:.2f}–{x1:.2f} MHz, {y0:.0f}–{y1:.0f} s"
+        self.baseline_pane.object = (
+            f"**Baseline capturada** ({self._baseline_origem}) · "
+            f"nível {float(np.nanmedian(self._baseline)):.1f} dB"
+        )
+        self.chk_baseline.value = True
+        self._push_integrated()
+
+    def _stats_markdown(
+        self, stats: dict[str, float], subtraindo: bool, unidade: str = "dB"
+    ) -> str:
+        cor = PALETTE["texto_suave"]
+        sufixo = " *(baseline subtraída)*" if subtraindo else ""
+        return (
+            f"<span style='color:{cor}'>"
+            f"baseline <b>{stats['baseline']:.1f}</b> {unidade} · "
+            f"min <b>{stats['min']:.1f}</b> · "
+            f"mediana <b>{stats['median']:.1f}</b> · "
+            f"max <b>{stats['max']:.1f}</b> {unidade}{sufixo}</span>"
+        )
 
     def _push_integrated(self) -> None:
-        self.pipe_espectro.send(self.integrated_spectrum())
+        """Recalcula baseline, calibração e estatísticas e envia ao gráfico."""
+        freqs, power = self.integrated_spectrum()
+        subtraindo = bool(self.chk_baseline.value)
+
+        baseline = self._baseline
+        if baseline is not None and baseline.size != power.size:
+            baseline = None
+        if baseline is None and subtraindo:
+            baseline = arpls_baseline(power)
+
+        valores = np.asarray(power, dtype=float)
+        if subtraindo and baseline is not None:
+            valores = valores - baseline
+
+        unidade = "dB"
+        calibrado = (
+            bool(self.chk_calibrate.value)
+            and self._calibracao is not None
+            and str(self.calib_select.value).upper() == "SKY"
+        )
+        if calibrado and self._calibracao is not None:
+            if self._calibracao.canais != valores.size:
+                self.calib_pane.object = (
+                    f"*Calibração com {self._calibracao.canais} canais não casa com "
+                    f"o espectro atual de {valores.size}; recalibre com a mesma FFT.*"
+                )
+            else:
+                try:
+                    valores = self._calibracao.calibrar(valores)
+                    unidade = "K"
+                except ValueError as exc:
+                    self.calib_pane.object = f"*Falha ao calibrar:* `{exc}`"
+
+        stats = self.spectrum_stats(valores)
+        self.stats_pane.object = self._stats_markdown(stats, subtraindo, unidade)
+        self.pipe_espectro.send(
+            {
+                "freqs": freqs,
+                "valores": valores,
+                "stats": stats,
+                "subtraindo": subtraindo,
+                "unidade": unidade,
+                "calibrado": unidade == "K",
+            }
+        )
 
     def _plot_espectro(self, data):
-        freqs, power = data
-        return hv.Curve((freqs, power)).opts(
+        dados = data
+        if isinstance(dados, tuple):  # payload antigo (testes/retrocompatibilidade)
+            freqs, valores = dados[0], dados[1]
+            dados = {
+                "freqs": freqs,
+                "valores": valores,
+                "stats": self.spectrum_stats(valores),
+                "subtraindo": False,
+                "unidade": "dB",
+                "calibrado": False,
+            }
+
+        freqs = np.asarray(dados["freqs"], dtype=float)
+        valores = np.asarray(dados["valores"], dtype=float)
+        stats = dados["stats"]
+        unidade = dados.get("unidade", "dB")
+        titulo = "Espectro Integrado"
+        if dados.get("calibrado"):
+            titulo += " · T_A (K)"
+        if dados.get("subtraindo"):
+            titulo += " (baseline subtraída)"
+
+        curva = hv.Curve(
+            (freqs, valores), kdims=_SPECTRUM_KDIMS, vdims=_SPECTRUM_VDIMS
+        ).opts(
             color=PALETTE["secundaria"],
-            title="Espectro Integrado",
+            title=titulo,
             xlabel="Frequência (MHz)",
-            ylabel="Potência (dB)",
+            ylabel=f"T_A ({unidade})" if unidade == "K" else f"Potência ({unidade})",
+            # axiswise evita o compartilhamento de ranges entre plots do console
+            axiswise=True,
             responsive=True,
             min_height=250,
             show_grid=True,
+            tools=_PLOT_TOOLS,
+            active_tools=["wheel_zoom"],
+            hooks=[apply_plot_theme],
+            default_tools=["save", "reset"],
+        )
+        if freqs.size < 2:
+            return curva
+
+        def linha(altura: float, cor: str, estilo: str, alpha: float = 1.0):
+            return hv.Curve(
+                ([float(freqs[0]), float(freqs[-1])], [altura, altura]),
+                kdims=_SPECTRUM_KDIMS,
+                vdims=_SPECTRUM_VDIMS,
+            ).opts(color=cor, line_dash=estilo, alpha=alpha, line_width=1.2)
+
+        referencia = stats["baseline"] if dados.get("subtraindo") else stats["median"]
+        camadas = [
+            curva,
+            linha(referencia, PALETTE["acento_1"], "dashed"),
+            linha(stats["min"], PALETTE["texto_fraco"], "dotted", 0.7),
+            linha(stats["max"], PALETTE["texto_fraco"], "dotted", 0.7),
+        ]
+        return hv.Overlay(camadas).opts(
+            axiswise=True,
+            responsive=True,
+            min_height=250,
+            show_grid=True,
+            tools=_PLOT_TOOLS,
+            active_tools=["wheel_zoom"],
             hooks=[apply_plot_theme],
         )
 
-    def _plot_waterfall(self, data):
+    def _plot_waterfall(self, data, x_range=None, y_range=None):
         freqs, times, matrix = data
         # Eixos degenerados (antes da primeira integração) fariam o hv.Image
         # dividir por zero ao calcular a densidade da grade.
@@ -321,12 +741,15 @@ class ControlPanel:
         return hv.Image(
             matrix,
             bounds=(f_low, t_low, f_high, t_high),
-            kdims=["Frequência (MHz)", "Tempo (s)"],
-            vdims=["Potência (dB)"],
+            kdims=_WATERFALL_KDIMS,
+            vdims=_WATERFALL_VDIMS,
         ).opts(
             cmap="viridis",
             colorbar=True,
             title="Waterfall",
+            axiswise=True,
+            tools=_PLOT_TOOLS,
+            active_tools=["wheel_zoom"],
             responsive=True,
             min_height=300,
             hooks=[apply_plot_theme],
@@ -366,22 +789,17 @@ class ControlPanel:
             return None
 
     def _on_load_observation(self, event=None) -> None:
-        """Observação de calibração: preenche e trava tudo menos o modo."""
-        data = self._parse_toml(getattr(event, "new", None))
-        if data is None:
-            return
-        self._apply_loaded_settings(data, lock=True)
-        if pn.state.notifications:
-            pn.state.notifications.success(
-                "Observação carregada: parâmetros travados, só o modo é editável."
-            )
+        """Carrega um TOML (observação ou configuração completa).
 
-    def _on_load_config(self, event=None) -> None:
-        """Configuração completa: preenche sem travar e alimenta o rfstream."""
+        Travar os parâmetros é opcional: ligado serve para gravar dados SKY e
+        calibração do mesmo experimento, desligado serve para editar/ajustar a
+        sequência carregada.
+        """
         data = self._parse_toml(getattr(event, "new", None))
         if data is None:
             return
-        self._apply_loaded_settings(data, lock=False)
+        travar = bool(self.chk_lock_import.value)
+        self._apply_loaded_settings(data, lock=travar)
         self.settings = {**self.settings, **data}
         self.output_dir.object = f"**Destino:** `{self._output_directory()}`"
         # o controlador guarda publish_hz/history_rows/timeout: descarta o atual
@@ -391,7 +809,9 @@ class ControlPanel:
             self.controller = None
         if pn.state.notifications:
             pn.state.notifications.success(
-                "Configuração carregada: sequência completa pronta para aquisição."
+                "Observação carregada: parâmetros travados, só o modo é editável."
+                if travar
+                else "Configuração carregada: sequência completa pronta para aquisição."
             )
 
     def _apply_loaded_settings(self, data: dict[str, Any], *, lock: bool) -> None:
@@ -483,8 +903,17 @@ class ControlPanel:
         if self.controller is None:
             return "**Sem controlador.**"
         status = self.controller.status()
+        state = str(status.get("state") or "idle")
+        if state.lower() in {"streaming", "running", "acquiring"}:
+            # Em aquisição o estado aparece em verde esmeralda
+            state_md = (
+                f"<span style='color:{PALETTE['sucesso']};font-weight:600'>"
+                f"{state}</span>"
+            )
+        else:
+            state_md = f"`{state}`"
         lines = [
-            f"**Estado:** `{status.get('state')}`",
+            f"**Estado:** {state_md}",
             f"**Fonte:** `{status.get('source')}`",
         ]
         if "center_frequency_mhz" in status:
@@ -547,8 +976,8 @@ class ControlPanel:
             )
             self._history.clear()
             self._sync_band_limits()
-            path = self._observation_path()
-            self._recorder = SdhdfRecorder(
+            path, anexando = self._arquivo_da_observacao()
+            self._recorder = _recorder_class()(
                 path,
                 channels=self._fft_bins,
                 center_frequency_hz=float(self.freq_input.value) * 1e6,
@@ -559,14 +988,17 @@ class ControlPanel:
                     "antena": self.antenna_input.value,
                     "modo_observacao": self.calib_select.value,
                     "tempo_integracao_sec": float(self.integ_input.value),
+                    "fonte": self.selected_target(),
                 },
+                resume=anexando,
             )
             self._recorder.open()
             controller.start(self._recorder)
             self.btn_iniciar.disabled = True
             self.btn_parar.disabled = False
+            acao = "Anexando a" if anexando else "Gravando"
             self.obs_status.object = (
-                f"**Gravando:** `{path.name}`  \n" + self._status_markdown()
+                f"**{acao}:** `{path.name}`  \n" + self._status_markdown()
             )
             self._callback = pn.state.add_periodic_callback(self._poll, period=200)
             if pn.state.notifications:
@@ -720,15 +1152,20 @@ class ControlPanel:
             self.calib_select,
             pn.Spacer(height=12),
             section("Registro (SDHDF)"),
+            self.target_file_select,
+            self.btn_atualizar_arquivos,
             self.output_input,
             self.output_dir,
             pn.Spacer(height=12),
+            section("Calibração (HOT/COLD)"),
+            self.btn_calibracao,
+            self.calib_pane,
+            pn.Spacer(height=8),
             section("Observação (TOML)"),
             self.load_input,
             self.btn_unlock,
             pn.Spacer(height=8),
-            section("Carregar configuração"),
-            self.config_input,
+            self.chk_lock_import,
             pn.Spacer(height=12),
             self.btn_salvar_config,
             css_classes=["science-panel"],
@@ -736,7 +1173,9 @@ class ControlPanel:
         )
 
         espectro = hv.DynamicMap(self._plot_espectro, streams=[self.pipe_espectro])
-        waterfall = hv.DynamicMap(self._plot_waterfall, streams=[self.pipe_waterfall])
+        waterfall = hv.DynamicMap(
+            self._plot_waterfall, streams=[self.pipe_waterfall, self.range_stream]
+        )
         graficos = pn.Column(
             pn.pane.HoloViews(waterfall, sizing_mode="stretch_width", min_height=300),
             pn.Row(
@@ -744,6 +1183,20 @@ class ControlPanel:
                 self.window_slider,
                 sizing_mode="stretch_width",
             ),
+            pn.Row(
+                self.stat_select,
+                self.chk_baseline,
+                self.chk_calibrate,
+                sizing_mode="stretch_width",
+                align="center",
+            ),
+            pn.Row(
+                self.btn_baseline_auto,
+                self.btn_baseline_manual,
+                sizing_mode="stretch_width",
+            ),
+            self.baseline_pane,
+            self.stats_pane,
             pn.pane.HoloViews(espectro, sizing_mode="stretch_width", min_height=250),
             sizing_mode="stretch_both",
         )

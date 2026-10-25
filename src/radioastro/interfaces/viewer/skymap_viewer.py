@@ -87,14 +87,20 @@ class SkyMapViewer:
             end=30.0,
         )
 
-        self.show_sun = pn.widgets.Toggle(name="Exibir Sol", value=True, button_type="light")
-        self.show_moon = pn.widgets.Toggle(name="Exibir Lua", value=True, button_type="light")
+        self.show_sun = pn.widgets.Toggle(
+            name="Exibir Sol", value=True, button_type="light"
+        )
+        self.show_moon = pn.widgets.Toggle(
+            name="Exibir Lua", value=True, button_type="light"
+        )
         self.show_sources = pn.widgets.Toggle(
             name="Exibir Fontes Rádio", value=True, button_type="light"
         )
 
         # Painel de coordenadas no menu lateral
-        self.coord_display = pn.pane.Markdown(self._get_coordinates_markdown(), width=280)
+        self.coord_display = pn.pane.Markdown(
+            self._get_coordinates_markdown(), width=280
+        )
 
         # --- Pipe do HoloViews ---
         # Envia dados: (sun_pos, moon_pos, sources_pos, pointing_pos, pointing_circle, track_path)
@@ -128,23 +134,28 @@ class SkyMapViewer:
             sun_pos, moon_pos, sources, pointing, circle, track = data
 
             # Linha de referência do plano galáctico (b=0)
-            galactic_plane = hv.HLine(0).opts(color="gray", line_dash="dashed", line_width=1.5)
+            galactic_plane = hv.HLine(0).opts(
+                color="gray", line_dash="dashed", line_width=1.5
+            )
 
             plots = [galactic_plane]
 
             # 1. Caminho de varredura (Sweep 24h)
             if len(track[0]) > 0:
                 # Plota como pontos pequenos dispersos para lidar melhor com o wrap de longitude
-                sweep_plot = hv.Scatter((track[0], track[1]), label="Varredura (24h)").opts(
-                    color=PALETTE["acento_1"], size=2, alpha=0.6
-                )
+                sweep_plot = hv.Scatter(
+                    (track[0], track[1]), label="Varredura (24h)"
+                ).opts(color=PALETTE["acento_1"], size=2, alpha=0.6)
                 plots.append(sweep_plot)
 
             # 2. Fontes de Rádio
             if self.show_sources.value and len(sources) > 0:
                 l_src, b_src, names = zip(*sources, strict=False)
                 sources_plot = hv.Scatter((l_src, b_src), label="Fontes Rádio").opts(
-                    color=PALETTE["secundaria"], size=8, marker="triangle", tools=["hover"]
+                    color=PALETTE["secundaria"],
+                    size=8,
+                    marker="triangle",
+                    tools=["hover"],
                 )
                 # Adiciona etiquetas de texto para as fontes
                 labels = hv.Labels((l_src, b_src, names)).opts(
@@ -165,9 +176,9 @@ class SkyMapViewer:
 
             # 4. Lua
             if self.show_moon.value and moon_pos is not None:
-                moon_plot = hv.Scatter(([moon_pos[0]], [moon_pos[1]]), label="Lua").opts(
-                    color="lightgray", size=10, marker="circle"
-                )
+                moon_plot = hv.Scatter(
+                    ([moon_pos[0]], [moon_pos[1]]), label="Lua"
+                ).opts(color="lightgray", size=10, marker="circle")
                 plots.append(moon_plot)
 
             # 5. Feixe da Antena (Apontamento Atual)
@@ -184,6 +195,8 @@ class SkyMapViewer:
             # Combina tudo e configura a visualização
             return hv.Overlay(plots).opts(
                 title="Apontamento da Corneta em Coordenadas Galácticas",
+                axiswise=True,
+                tools=["hover", "save"],
                 responsive=True,
                 height=450,
                 xlim=(0, 360),
@@ -253,7 +266,9 @@ class SkyMapViewer:
         sources_list = []
         if self.show_sources.value:
             for name, coord in self.fixed_sources.items():
-                sources_list.append((coord.l.degree, coord.b.degree, name.split(" ")[0]))
+                sources_list.append(
+                    (coord.l.degree, coord.b.degree, name.split(" ")[0])
+                )
 
         return (
             sun_pos,
@@ -328,7 +343,9 @@ class SkyMapViewer:
             self.btn_auto_update.name = "Pausar Rastreamento ao Vivo"
             self.btn_auto_update.button_type = "warning"
             # Atualiza a cada 2 segundos (2000ms)
-            self._periodic_cb = pn.state.add_periodic_callback(self._live_update, period=2000)
+            self._periodic_cb = pn.state.add_periodic_callback(
+                self._live_update, period=2000
+            )
             if notifications:
                 notifications.success("Rastreamento celeste ao vivo iniciado!")
 

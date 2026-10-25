@@ -7,8 +7,6 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import astropy.units as u
-import cartopy.crs as ccrs
-import geoviews as gv
 import holoviews as hv
 import numpy as np
 import pandas as pd
@@ -25,7 +23,20 @@ from radioastro.interfaces.viewer.design_system import PALETTE, apply_plot_theme
 # Inicializar extensões
 pn.extension(sizing_mode="stretch_width")
 hv.extension("bokeh")
-gv.extension("bokeh")
+
+
+def _geo():
+    """Importa geoviews/cartopy só quando um mapa é construído.
+
+    O import arrasta datashader e o catálogo de projeções (~1 s), o que não
+    deve ser pago por quem só abre o console ou roda a suíte de testes.
+    """
+    import cartopy.crs as ccrs
+    import geoviews as gv
+
+    gv.extension("bokeh")
+    return gv, ccrs
+
 
 LOCAL_TZ = ZoneInfo("America/Recife")
 PLOT_HEIGHT = 340
@@ -37,6 +48,9 @@ SITE_MAP_HEIGHT = 320
 # Tamanho externo do plot do Mollweide (frame 2:1 + moldura)
 MOLLWEIDE_WIDTH = 660
 MOLLWEIDE_HEIGHT = 360
+# Faixa reservada ao toolbar (hover + salvar PNG) acima do gráfico: o frame
+# mantém a proporção original porque o toolbar não consome largura.
+TOOLBAR_HEIGHT = 28
 # Meia-largura do mapa do sítio (~6 km de extensão horizontal).
 SITE_MAP_HALF_SPAN_M = 3000.0
 
@@ -146,7 +160,7 @@ class PlanningTab:
             self._placeholder("Mapa equatorial (Mollweide) — aguardando cálculo..."),
             sizing_mode="fixed",
             width=MOLLWEIDE_WIDTH,
-            height=MOLLWEIDE_HEIGHT,
+            height=MOLLWEIDE_HEIGHT + TOOLBAR_HEIGHT,
         )
         self.plot_site_pane = pn.pane.HoloViews(
             self._build_site_map(),
@@ -202,11 +216,13 @@ class PlanningTab:
     @staticmethod
     def _placeholder(title: str, square: bool = False) -> hv.Scatter:
         """Elemento vazio exibido antes do primeiro cálculo."""
-        options = {"title": title, "hooks": [apply_plot_theme]}
+        options = {"title": title, "hooks": [apply_plot_theme], "axiswise": True}
         if square:
             options |= {
                 "width": PLOT_HEIGHT,
-                "height": PLOT_HEIGHT,
+                "height": PLOT_HEIGHT + TOOLBAR_HEIGHT,
+                "tools": ["hover", "save"],
+                "toolbar": "above",
                 "xlim": (-POLAR_EXTENT, POLAR_EXTENT),
                 "ylim": (-POLAR_EXTENT, POLAR_EXTENT),
                 "xaxis": None,
@@ -216,7 +232,9 @@ class PlanningTab:
         else:
             options |= {
                 "width": MOLLWEIDE_WIDTH,
-                "height": MOLLWEIDE_HEIGHT,
+                "height": MOLLWEIDE_HEIGHT + TOOLBAR_HEIGHT,
+                "tools": ["hover", "save"],
+                "toolbar": "above",
                 "xaxis": None,
                 "yaxis": None,
             }
@@ -549,19 +567,23 @@ class PlanningTab:
         )
 
         return hv.Overlay(layers).opts(
+            # Não compartilhar eixos com os outros gráficos do console
+            axiswise=True,
             # Limites simétricos + moldura quadrada garantem 1:1 sem distorção
             xlim=(-POLAR_EXTENT, POLAR_EXTENT),
             ylim=(-POLAR_EXTENT, POLAR_EXTENT),
             xaxis=None,
             yaxis=None,
             width=PLOT_HEIGHT,
-            height=PLOT_HEIGHT,
-            toolbar=None,
+            height=PLOT_HEIGHT + TOOLBAR_HEIGHT,
+            tools=["hover", "save"],
+            toolbar="above",
             # Moldura quadrada + limites simétricos => aspect 1:1
             hooks=[_square_plot_theme],
         )
 
     def _build_site_map(self) -> hv.Overlay:
+        gv, ccrs = _geo()
         """Mapa OSM do sítio do radiotelescópio, centrado nas coordenadas atuais."""
         lon = float(self.lon_input.value)
         lat = float(self.lat_input.value)
@@ -600,6 +622,7 @@ class PlanningTab:
         )
 
         return (tiles * halo * marker).opts(
+            axiswise=True,
             width=SITE_MAP_WIDTH,
             height=SITE_MAP_HEIGHT,
             toolbar=None,
@@ -609,6 +632,7 @@ class PlanningTab:
         )
 
     def _build_mollweide_plot(self, df: pd.DataFrame, obstime: Time) -> hv.Overlay:
+        gv, ccrs = _geo()
         """Trajetória equatorial em projeção Mollweide (GeoViews)."""
         projection = ccrs.Mollweide()
         ra = self._wrap_ra(df["ra_deg"])
@@ -696,19 +720,21 @@ class PlanningTab:
             projection=projection,
             global_extent=True,
             width=MOLLWEIDE_WIDTH,
-            height=MOLLWEIDE_HEIGHT,
+            height=MOLLWEIDE_HEIGHT + TOOLBAR_HEIGHT,
             # Limites da projeção (elipse 2:1) fixam a escala dos dois eixos;
             # data_aspect desligado porque o GeoViews expande as faixas sozinho
             xlim=tuple(projection.x_limits),
             ylim=tuple(projection.y_limits),
+            tools=["hover", "save"],
+            toolbar="above",
             data_aspect=None,
             # Não compartilha eixos com outros gráficos do console
+            axiswise=True,
             shared_axes=False,
             # Sem eixos/moldura: nenhuma margem extra pode esmagar a elipse
             xaxis=None,
             yaxis=None,
             border=0,
-            toolbar=None,
             hooks=[apply_plot_theme, _hide_cartesian_grid],
         )
 

@@ -93,3 +93,34 @@ h1, h2, h3, .display { font-family: var(--fonte-titulo); }
 - [x] Em controle SDR deve ter opção carregar observação que lê os parametros, preenche, trava todos menos modo de observação, de forma a poder gerar um sdhdf com dados sky e calibration
 
 - [x] Carregar configuração permite selecionar um toml com a sequencia completa de observação passada para rfstream
+
+- [x] Na aba controleSDR deve haver uma caixa de seleção para arquivo HDF, para registrar calibração e astronomy no mesmo arquivo. Atualmente as caixas fazem a mesma coisa.
+- [x] O gráfico espectro ingtegrado não está exibindo dados em tempo real
+- [x] Vamos desabilitar a aba tempo real (vamos avaliar depois e sua necessidade)
+- [x] quando em aquisição, utilizar a cor verde esmeralda em `streaming`
+- Na área de gráficos incluir switches:
+  - raw - calibrate, habilitado se existem dados de calibração e a medida esta sendo realizada em modo SKY
+  - baseline subtract - yes/no
+  - capture baseline - auto/manual
+    Capture baseline a partir de seleção de retangulo em área do waterfall no modo manual
+    Modo auto obtem a baseline arpls nos 5 min mais quietos
+- [x] Gráfico de espectro integrado exibe baseline, min, mediana e max (seletor Média/Mediana + switch de baseline arPLS)
+- [x] Capture baseline (auto 5 min mais quietos / manual por retângulo no waterfall)
+- [x] raw - calibrate (habilitado com dados de calibração HOT/COLD e modo SKY)
+- [x] gráficos com tooltip indicando coordenadas
+- [x] gráficos permitem exportação para png
+
+- [x] Histórico: exibir lista de observações com timestamp, duração, fonte, frequencia central, nfft, modos, selecionável, exibindo 5 observações, com carregar mais e filtros de busca
+
+- [x] Logo BINGO (content/00_assets/images/logo_bingo_01.png) no cabeçalho, redimensionado
+- [x] Ajustes de UI: logo único no cabeçalho; histórico com fundo escuro, fonte Inter e sem sobreposição
+- [x] Exemplo sintético de observação (HOT/COLD/SKY) para validar calibração e baseline: `scripts/exemplo_sintetico.py`
+
+- SDHDFrecorder deve ser capaz de salvar sky a calibrações no mesmo HDF, o que impacta minihorn, sdhdf, rfstream e uirapuru_record.
+- Waterfall com swith raw calibrated
+- Espectro integrado com escala sensata e adaptativa
+- linhas de minimo com coloração azul mais intensa
+- linha de máximo coloração avermelhada ou laraja intensa com bom contraste
+- trace da baseline, contínua, azul e métrica com a cor atual, e métrica suavizada savitsky em tom mais escuro
+- legenda
+- medidas calibradas em dB, não em T

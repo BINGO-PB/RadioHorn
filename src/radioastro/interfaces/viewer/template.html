@@ -122,7 +122,13 @@
     
     <div>
       <!-- Header / Logo -->
-      <div class="flex items-center gap-3 px-6 py-5 border-b border-[#1a2333]">
+      <div class="flex items-center gap-3 px-5 py-5 border-b border-[#1a2333]">
+        {% if logo_uri %}
+        <img src="{{ logo_uri }}" alt="BINGO"
+             class="h-12 w-auto shrink-0 object-contain rounded-md ring-1 ring-white/10
+                    shadow-[0_2px_10px_rgba(0,0,0,0.55)]"
+             style="image-rendering: -webkit-optimize-contrast;" />
+        {% else %}
         <svg class="w-9 h-9 shrink-0 drop-shadow-[0_2px_8px_rgba(245,158,11,0.35)]"
              viewBox="0 0 32 32" role="img" aria-label="Minihorn" xmlns="http://www.w3.org/2000/svg">
           <defs>
@@ -133,16 +139,15 @@
           </defs>
           <circle cx="16" cy="16" r="15" fill="url(#minihorn-mark)" fill-opacity="0.14"
                   stroke="#f59e0b" stroke-opacity="0.45" stroke-width="1"/>
-          <!-- corneta: gargalo estreito abrindo para a direita -->
           <path d="M10.5 22.5 L16.2 10.8 L22.6 16.1 Z" fill="url(#minihorn-mark)"/>
-          <!-- ondas saindo da abertura -->
           <path d="M24 10.4 A 4.6 4.6 0 0 1 24 17.4" fill="none" stroke="#fbbf24"
                 stroke-width="1.7" stroke-linecap="round"/>
           <path d="M26.6 8.2 A 7.6 7.6 0 0 1 26.6 19.8" fill="none" stroke="#f59e0b"
                 stroke-opacity="0.65" stroke-width="1.5" stroke-linecap="round"/>
         </svg>
-        <div>
-          <span class="font-bold text-base text-slate-100 tracking-wider block">RadioHorn Suite</span>
+        {% endif %}
+        <div class="min-w-0">
+          <span class="font-bold text-[15px] text-slate-100 tracking-wider block truncate">RadioHorn Suite</span>
           <span class="text-[9px] text-amber-500 font-data tracking-widest uppercase">Console v1.4</span>
         </div>
       </div>
@@ -163,7 +168,9 @@
             Controle SDR
           </button>
         </div>
-        <div data-tilt data-tilt-max="10" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.2">
+        <!-- Aba "Tempo Real" desabilitada a pedido: o vivo agora é o Controle SDR.
+             Para reativar, remova o atributo hidden deste bloco. -->
+        <div hidden data-tilt data-tilt-max="10" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.2">
           <button id="btn-dashboard" onclick="showTab('dashboard', 'Gráficos em Tempo Real')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-[#131b2e]">
             <i class="fa-solid fa-chart-line w-5"></i>
             Tempo Real
@@ -240,10 +247,9 @@
         {{ embed(roots.tab_control) }}
       </div>
 
-      <!-- Tab Dashboard -->
-      <div id="tab-content-dashboard" class="tab-pane hidden">
-        {{ embed(roots.tab_dashboard) }}
-      </div>
+      {# Tab Dashboard desabilitada: reative este bloco junto com
+         ENABLE_DASHBOARD em app.py. Comentário Jinja é obrigatório aqui, para
+         o embed(roots.tab_dashboard) não ser avaliado. #}
 
       <!-- Tab Skymap -->
       <div id="tab-content-skymap" class="tab-pane hidden">

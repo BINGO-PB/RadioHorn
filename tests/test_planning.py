@@ -124,7 +124,11 @@ def test_polar_plot_is_square_with_full_horizon_grid():
     element = tab._build_polar_plot(tab._with_local_time(df), obstime)
 
     options = element.opts.get("plot").kwargs
-    assert options["width"] == options["height"] == planning_tab.PLOT_HEIGHT
+    # largura fixa e altura com a faixa do toolbar: o frame continua quadrado
+    assert options["width"] == planning_tab.PLOT_HEIGHT
+    assert options["height"] == planning_tab.PLOT_HEIGHT + planning_tab.TOOLBAR_HEIGHT
+    assert options["toolbar"] == "above"
+    assert "save" in options["tools"]
     extent = planning_tab.POLAR_EXTENT
     assert options["xlim"] == (-extent, extent)
     assert options["ylim"] == (-extent, extent)
@@ -142,7 +146,8 @@ def test_polar_plot_is_square_with_full_horizon_grid():
     assert sorted(round(az) for az in azimuths) == list(range(0, 360, 30))
 
     figure = hv.renderer("bokeh").get_plot(element).state
-    assert figure.width == figure.height == planning_tab.PLOT_HEIGHT
+    assert figure.width == planning_tab.PLOT_HEIGHT
+    assert figure.height == planning_tab.PLOT_HEIGHT + planning_tab.TOOLBAR_HEIGHT
     # a grade cartesiana do Bokeh não deve aparecer sobre o polar
     assert all(not grid.visible for grid in figure.grid)
 
