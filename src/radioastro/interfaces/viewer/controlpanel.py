@@ -27,6 +27,7 @@ from radioastro.application.calibration import (
     calibracao_de_arquivos,
     calibracao_do_arquivo,
     descrever,
+    linear_para_db,
 )
 from radioastro.application.live_data import LiveDataHub, SpectrumSnapshot
 from radioastro.domain.shared.paths import get_observations_dir
@@ -74,6 +75,28 @@ _PLOT_TOOLS = ["hover", "save", "pan", "wheel_zoom", "reset"]
 # Quantas espectros ficam retidos para a integração por janela de tempo.
 _HISTORY_LIMIT = 4000
 _DEFAULT_INTEGRATION_WINDOW_S = 10
+# Janela (canais) da suavização Savitzky-Golay sobre a métrica integrada.
+_SAVGOL_WINDOW = 31
+_SAVGOL_ORDER = 3
+
+
+def suavizar_savitzky(values: np.ndarray) -> np.ndarray:
+    """Métrica suavizada por Savitzky-Golay (janela ímpar limitada ao tamanho).
+
+    Espectros curtos (ou com canais não finitos) voltam sem suavização para não
+    quebrar o gráfico ao vivo.
+    """
+    valores = np.asarray(values, dtype=float)
+    if valores.size < 5:
+        return valores.copy()
+    janela = min(_SAVGOL_WINDOW, valores.size)
+    if janela % 2 == 0:
+        janela -= 1
+    if janela <= _SAVGOL_ORDER or not np.isfinite(valores).any():
+        return valores.copy()
+    from scipy.signal import savgol_filter
+
+    return savgol_filter(valores, janela, _SAVGOL_ORDER, mode="interp")
 
 
 class ControlPanel:
@@ -217,7 +240,11 @@ class ControlPanel:
             width=280,
         )
         self.chk_calibrate = pn.widgets.Switch(
-            name="Calibrado (T_A)", value=False, disabled=True
+            name="Calibrado (dB)", value=False, disabled=True
+        )
+        # O waterfall também alterna entre cru (raw) e calibrado.
+        self.chk_wf_calibrate = pn.widgets.Switch(
+            name="Waterfall calibrado", value=False, disabled=True
         )
         self.calib_pane = pn.pane.Markdown(
             "*Sem calibração carregada.*", styles={"font-size": "11px"}
@@ -314,6 +341,7 @@ class ControlPanel:
         self.stat_select.param.watch(self._on_integration_change, "value")
         self.chk_baseline.param.watch(self._on_integration_change, "value")
         self.chk_calibrate.param.watch(self._on_integration_change, "value")
+        self.chk_wf_calibrate.param.watch(self._on_waterfall_toggle, "value")
         self.calib_select.param.watch(self._on_calib_mode_change, "value")
         self.btn_calibracao.on_click(self._on_carregar_calibracao)
         self.btn_baseline_auto.on_click(self._on_capturar_baseline_auto)
@@ -358,10 +386,32 @@ class ControlPanel:
         self._waterfall_times[-1] = elapsed
 
         self._history.append((elapsed, np.asarray(snapshot.power_db, dtype=np.float32)))
-        self.pipe_waterfall.send(
-            (self._freqs_mhz, self._waterfall_times, self._waterfall)
-        )
+        self._push_waterfall()
         self._push_integrated()
+
+    def _push_waterfall(self) -> None:
+        """Envia o waterfall no modo escolhido (raw ou calibrado)."""
+        self.pipe_waterfall.send(
+            (self._freqs_mhz, self._waterfall_times, self.waterfall_data())
+        )
+
+    def waterfall_data(self) -> np.ndarray:
+        """Matriz do waterfall em dB cru ou calibrado (T_A convertida em dB)."""
+        matriz = self._waterfall
+        if not bool(self.chk_wf_calibrate.value) or self._calibracao is None:
+            return matriz
+        if self._calibracao.canais != matriz.shape[1]:
+            return matriz
+        convertido = np.full(matriz.shape, np.nan, dtype=np.float32)
+        for linha, dados in enumerate(matriz):
+            if not np.isfinite(dados).any():
+                continue
+            convertido[linha] = linear_para_db(self._calibracao.calibrar(dados))
+        return convertido
+
+    def _on_waterfall_toggle(self, event=None) -> None:
+        """Redesenha o waterfall ao alternar raw/calibrado."""
+        self._push_waterfall()
 
     # -- espectro integrado (banda x janela temporal) ----------------------
 
@@ -524,7 +574,7 @@ class ControlPanel:
 
         if calibracao is None:
             self._calibracao = None
-            self.chk_calibrate.disabled = True
+            self._sync_calibration_switches()
             if not origem:
                 self.calib_pane.object = (
                     "*Grave observações HOT e COLD (podem estar no mesmo HDF) para "
@@ -539,19 +589,31 @@ class ControlPanel:
         self._calibracao = calibracao
         resumo = descrever(calibracao)
         self.calib_pane.object = f"{resumo['texto']}  \n{origem}"
-        self.chk_calibrate.disabled = False
+        self._sync_calibration_switches()
         self._push_integrated()
+        self._push_waterfall()
         if pn.state.notifications:
             pn.state.notifications.success("Calibração carregada.")
 
+    def calibracao_disponivel(self) -> bool:
+        """Calibração carregada e modo SKY: habilita raw/calibrado nos gráficos."""
+        return self._calibracao is not None and (
+            str(self.calib_select.value).upper() == "SKY"
+        )
+
+    def _sync_calibration_switches(self) -> None:
+        """Habilita os switches só com calibração carregada em modo SKY."""
+        disponivel = self.calibracao_disponivel()
+        for widget in (self.chk_calibrate, self.chk_wf_calibrate):
+            widget.disabled = not disponivel
+            if not disponivel:
+                widget.value = False
+
     def _on_calib_mode_change(self, event=None) -> None:
         """Calibrar só faz sentido em modo SKY (céu) com calibração carregada."""
-        self.chk_calibrate.disabled = (
-            self._calibracao is None or str(self.calib_select.value).upper() != "SKY"
-        )
-        if self.chk_calibrate.disabled and self.chk_calibrate.value:
-            self.chk_calibrate.value = False
+        self._sync_calibration_switches()
         self._push_integrated()
+        self._push_waterfall()
 
     def _on_capturar_baseline_auto(self, event=None) -> None:
         """Baseline arPLS dos 5 minutos mais quietos da observação."""
@@ -619,34 +681,38 @@ class ControlPanel:
         freqs, power = self.integrated_spectrum()
         subtraindo = bool(self.chk_baseline.value)
 
-        baseline = self._baseline
-        if baseline is not None and baseline.size != power.size:
-            baseline = None
-        if baseline is None and subtraindo:
-            baseline = arpls_baseline(power)
-
         valores = np.asarray(power, dtype=float)
-        if subtraindo and baseline is not None:
-            valores = valores - baseline
-
         unidade = "dB"
-        calibrado = (
-            bool(self.chk_calibrate.value)
-            and self._calibracao is not None
-            and str(self.calib_select.value).upper() == "SKY"
-        )
+        calibrado = bool(self.chk_calibrate.value) and self.calibracao_disponivel()
         if calibrado and self._calibracao is not None:
             if self._calibracao.canais != valores.size:
                 self.calib_pane.object = (
                     f"*Calibração com {self._calibracao.canais} canais não casa com "
                     f"o espectro atual de {valores.size}; recalibre com a mesma FFT.*"
                 )
+                calibrado = False
             else:
                 try:
-                    valores = self._calibracao.calibrar(valores)
-                    unidade = "K"
+                    # T_A em kelvin -> dB, a unidade das medidas no console
+                    valores = linear_para_db(self._calibracao.calibrar(valores))
                 except ValueError as exc:
                     self.calib_pane.object = f"*Falha ao calibrar:* `{exc}`"
+                    calibrado = False
+
+        # A baseline é sempre traçada. A capturada (auto/manual) está em dB cru;
+        # no modo calibrado ela não se aplica, então recalculamos o arPLS.
+        baseline = self._baseline
+        if baseline is not None and baseline.size != valores.size:
+            baseline = None
+        if baseline is not None and calibrado:
+            baseline = None
+        if baseline is None:
+            baseline = arpls_baseline(valores)
+
+        # Depois de subtrair, o traço da baseline é o zero de referência.
+        trace = np.zeros_like(valores) if subtraindo else baseline
+        if subtraindo:
+            valores = valores - baseline
 
         stats = self.spectrum_stats(valores)
         self.stats_pane.object = self._stats_markdown(stats, subtraindo, unidade)
@@ -654,10 +720,11 @@ class ControlPanel:
             {
                 "freqs": freqs,
                 "valores": valores,
+                "baseline_trace": trace,
                 "stats": stats,
                 "subtraindo": subtraindo,
                 "unidade": unidade,
-                "calibrado": unidade == "K",
+                "calibrado": calibrado,
             }
         )
 
@@ -668,6 +735,7 @@ class ControlPanel:
             dados = {
                 "freqs": freqs,
                 "valores": valores,
+                "baseline_trace": arpls_baseline(valores),
                 "stats": self.spectrum_stats(valores),
                 "subtraindo": False,
                 "unidade": "dB",
@@ -678,19 +746,37 @@ class ControlPanel:
         valores = np.asarray(dados["valores"], dtype=float)
         stats = dados["stats"]
         unidade = dados.get("unidade", "dB")
+        subtraindo = bool(dados.get("subtraindo"))
+
+        baseline = dados.get("baseline_trace")
+        if baseline is None:
+            baseline = np.zeros_like(valores) if subtraindo else arpls_baseline(valores)
+        baseline = np.asarray(baseline, dtype=float)
+        if baseline.size != valores.size:
+            baseline = np.zeros_like(valores) if subtraindo else arpls_baseline(valores)
+
+        suavizada = suavizar_savitzky(valores)
+
         titulo = "Espectro Integrado"
         if dados.get("calibrado"):
-            titulo += " · T_A (K)"
-        if dados.get("subtraindo"):
+            titulo += " · calibrado (dB)"
+        elif subtraindo:
             titulo += " (baseline subtraída)"
 
         curva = hv.Curve(
-            (freqs, valores), kdims=_SPECTRUM_KDIMS, vdims=_SPECTRUM_VDIMS
+            (freqs, valores),
+            kdims=_SPECTRUM_KDIMS,
+            vdims=_SPECTRUM_VDIMS,
+            label="Métrica",
         ).opts(
-            color=PALETTE["secundaria"],
+            color=PALETTE["acento_1"],
             title=titulo,
             xlabel="Frequência (MHz)",
-            ylabel=f"T_A ({unidade})" if unidade == "K" else f"Potência ({unidade})",
+            ylabel=(
+                "Potência calibrada (dB)"
+                if dados.get("calibrado")
+                else f"Potência ({unidade})"
+            ),
             # axiswise evita o compartilhamento de ranges entre plots do console
             axiswise=True,
             responsive=True,
@@ -704,29 +790,97 @@ class ControlPanel:
         if freqs.size < 2:
             return curva
 
-        def linha(altura: float, cor: str, estilo: str, alpha: float = 1.0):
+        def linha(
+            altura: float,
+            cor: str,
+            estilo: str,
+            rotulo: str,
+            alpha: float = 1.0,
+        ):
             return hv.Curve(
                 ([float(freqs[0]), float(freqs[-1])], [altura, altura]),
                 kdims=_SPECTRUM_KDIMS,
                 vdims=_SPECTRUM_VDIMS,
-            ).opts(color=cor, line_dash=estilo, alpha=alpha, line_width=1.2)
+                label=rotulo,
+            ).opts(
+                color=cor,
+                line_dash=estilo,
+                alpha=alpha,
+                line_width=1.2,
+            )
 
-        referencia = stats["baseline"] if dados.get("subtraindo") else stats["median"]
+        # Baseline contínua em azul e métrica suavizada (Savitzky-Golay) em um
+        # tom mais escuro da cor da métrica.
+        traco_baseline = hv.Curve(
+            (freqs, baseline),
+            kdims=_SPECTRUM_KDIMS,
+            vdims=_SPECTRUM_VDIMS,
+            label="Baseline",
+        ).opts(color=PALETTE["baseline"], line_width=1.6)
+        traco_suavizado = hv.Curve(
+            (freqs, suavizada),
+            kdims=_SPECTRUM_KDIMS,
+            vdims=_SPECTRUM_VDIMS,
+            label="Suavizada (Savitzky-Golay)",
+        ).opts(
+            color=PALETTE["suavizada"],
+            line_width=1.4,
+        )
+
         camadas = [
+            traco_baseline,
+            traco_suavizado,
+            linha(stats["min"], PALETTE["minimo"], "dotted", "Mínimo", 0.9),
+            linha(stats["max"], PALETTE["maximo"], "dotted", "Máximo", 0.9),
             curva,
-            linha(referencia, PALETTE["acento_1"], "dashed"),
-            linha(stats["min"], PALETTE["texto_fraco"], "dotted", 0.7),
-            linha(stats["max"], PALETTE["texto_fraco"], "dotted", 0.7),
         ]
         return hv.Overlay(camadas).opts(
             axiswise=True,
             responsive=True,
             min_height=250,
             show_grid=True,
+            show_legend=True,
+            legend_position="top_right",
+            title=titulo,
+            xlabel="Frequência (MHz)",
+            ylabel=(
+                "Potência calibrada (dB)"
+                if dados.get("calibrado")
+                else f"Potência ({unidade})"
+            ),
+            ylim=self._adaptive_ylim(
+                [
+                    valores,
+                    baseline,
+                    suavizada,
+                    np.array([stats["min"], stats["max"]], dtype=float),
+                ]
+            ),
             tools=_PLOT_TOOLS,
             active_tools=["wheel_zoom"],
             hooks=[apply_plot_theme],
+            default_tools=["save", "reset"],
         )
+
+    @staticmethod
+    def _adaptive_ylim(
+        series: list[np.ndarray],
+    ) -> tuple[float, float] | None:
+        """Faixa vertical adaptativa com 8% de folga sobre os dados finitos."""
+        partes = []
+        for serie in series:
+            valores = np.asarray(serie, dtype=float)
+            finitos = valores[np.isfinite(valores)]
+            if finitos.size:
+                partes.append(finitos)
+        if not partes:
+            return None
+        dados = np.concatenate(partes)
+        low, high = float(dados.min()), float(dados.max())
+        if high <= low:
+            high = low + 1.0
+        folga = 0.08 * (high - low)
+        return (low - folga, high + folga)
 
     def _plot_waterfall(self, data, x_range=None, y_range=None):
         freqs, times, matrix = data
@@ -738,6 +892,8 @@ class ControlPanel:
             f_low, f_high = f_low - 0.5, f_high + 0.5
         if t_high <= t_low:
             t_low, t_high = t_low, t_low + 1.0
+        switch = getattr(self, "chk_wf_calibrate", None)
+        calibrado = bool(switch and switch.value)
         return hv.Image(
             matrix,
             bounds=(f_low, t_low, f_high, t_high),
@@ -746,7 +902,7 @@ class ControlPanel:
         ).opts(
             cmap="viridis",
             colorbar=True,
-            title="Waterfall",
+            title="Waterfall · calibrado (dB)" if calibrado else "Waterfall",
             axiswise=True,
             tools=_PLOT_TOOLS,
             active_tools=["wheel_zoom"],
@@ -1187,6 +1343,7 @@ class ControlPanel:
                 self.stat_select,
                 self.chk_baseline,
                 self.chk_calibrate,
+                self.chk_wf_calibrate,
                 sizing_mode="stretch_width",
                 align="center",
             ),

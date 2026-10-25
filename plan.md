@@ -116,11 +116,11 @@ h1, h2, h3, .display { font-family: var(--fonte-titulo); }
 - [x] Ajustes de UI: logo único no cabeçalho; histórico com fundo escuro, fonte Inter e sem sobreposição
 - [x] Exemplo sintético de observação (HOT/COLD/SKY) para validar calibração e baseline: `scripts/exemplo_sintetico.py`
 
-- SDHDFrecorder deve ser capaz de salvar sky a calibrações no mesmo HDF, o que impacta minihorn, sdhdf, rfstream e uirapuru_record.
-- Waterfall com swith raw calibrated
-- Espectro integrado com escala sensata e adaptativa
-- linhas de minimo com coloração azul mais intensa
-- linha de máximo coloração avermelhada ou laraja intensa com bom contraste
-- trace da baseline, contínua, azul e métrica com a cor atual, e métrica suavizada savitsky em tom mais escuro
-- legenda
-- medidas calibradas em dB, não em T
+- [x] SDHDFrecorder deve ser capaz de salvar sky a calibrações no mesmo HDF, o que impacta minihorn, sdhdf, rfstream e uirapuru_record.
+- [x] Waterfall com swith raw calibrated
+- [x] Espectro integrado com escala sensata e adaptativa
+- [x] linhas de minimo com coloração azul mais intensa
+- [x] linha de máximo coloração avermelhada ou laraja intensa com bom contraste
+- [x] trace da baseline, contínua, azul e métrica com a cor atual, e métrica suavizada savitsky em tom mais escuro
+- [x] legenda
+- [x] medidas calibradas em dB, não em T

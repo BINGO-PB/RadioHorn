@@ -69,6 +69,19 @@ def db_para_linear(power_db: np.ndarray) -> np.ndarray:
     return np.power(10.0, np.asarray(power_db, dtype=float) / 10.0)
 
 
+def linear_para_db(power_linear: np.ndarray) -> np.ndarray:
+    """Converte potência linear em dB preservando NaN e valores não positivos.
+
+    A calibração devolve temperatura de antena em kelvin; o console mostra as
+    medidas calibradas em dB (a mesma unidade do espectro cru).
+    """
+    values = np.asarray(power_linear, dtype=float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        resultado = 10.0 * np.log10(values)
+    resultado[~np.isfinite(values) | (values <= 0)] = np.nan
+    return resultado
+
+
 @dataclass(frozen=True)
 class Calibracao:
     """Par de cargas (HOT/COLD) usado para transformar potência em kelvin."""

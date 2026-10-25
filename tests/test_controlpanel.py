@@ -448,32 +448,112 @@ def test_estatistica_media_ou_mediana_no_espectro_integrado(settings_file):
         panel.close()
 
 
-def test_espectro_integrado_desenha_baseline_min_mediana_max(settings_file):
-    """O gráfico do espectro integrado traz as linhas de referência."""
+def test_espectro_integrado_desenha_baseline_suavizada_min_max(settings_file):
+    """O gráfico do espectro integrado traz baseline, suavizada e limites."""
     panel = ControlPanel(settings_path=settings_file)
     try:
         dados = {
             "freqs": np.array([1.0, 2.0, 3.0]),
             "valores": np.array([10.0, 20.0, 30.0]),
+            "baseline_trace": np.array([10.0, 12.0, 11.0]),
             "stats": {"baseline": 10.0, "min": 10.0, "median": 20.0, "max": 30.0},
             "subtraindo": False,
             "unidade": "dB",
             "calibrado": False,
         }
         element = panel._plot_espectro(dados)
-        assert len(element) == 4  # curva + mediana + min + max
+        # baseline + suavizada + min + max + métrica
+        assert len(element) == 5
+        rotulos = [camada.label for camada in element]
+        assert rotulos[:3] == ["Baseline", "Suavizada (Savitzky-Golay)", "Mínimo"]
+        assert rotulos[-1] == "Métrica"
+        assert element.opts.get("plot").kwargs["show_legend"] is True
 
-        # valores já subtraídos, com a unidade calibrada em kelvin
+        # valores já subtraídos, com a calibração mostrada em dB (não em kelvin)
         calibrado = {
             **dados,
+            "baseline_trace": np.zeros(3),
             "valores": np.array([0.0, 10.0, 20.0]),
             "subtraindo": True,
-            "unidade": "K",
             "calibrado": True,
         }
         sub = panel._plot_espectro(calibrado)
-        curva = sub.get(0)
+        curva = sub.get(4)
         np.testing.assert_allclose(curva.dimension_values(1), [0.0, 10.0, 20.0])
-        assert "T_A" in curva.opts.get("plot").kwargs["title"]
+        titulo = curva.opts.get("plot").kwargs["title"]
+        assert "calibrado (dB)" in titulo
+        assert "T_A" not in titulo
     finally:
         panel.close()
+
+
+def test_calibracao_publica_medidas_em_db(settings_file):
+    """Com calibração carregada o espectro vai ao gráfico em dB, não em K."""
+    from radioastro.application.calibration import Calibracao
+
+    panel = ControlPanel(settings_path=settings_file)
+    try:
+        freqs = np.array([1.0, 2.0], dtype=np.float32)
+        panel._fft_bins = freqs.size
+        panel._freqs_mhz = freqs
+        panel._history.clear()
+        panel._history.append((0.0, np.array([0.0, 0.0], dtype=np.float32)))
+        panel.band_slider.start, panel.band_slider.end = 1.0, 2.0
+        panel.band_slider.value = (1.0, 2.0)
+        panel.window_slider.value = 10
+
+        panel._calibracao = Calibracao(
+            frequencies_mhz=freqs,
+            hot_db=np.zeros(freqs.size),
+            cold_db=np.full(freqs.size, -10.0),
+        )
+        panel.chk_calibrate.disabled = False
+        panel.chk_calibrate.value = True
+        panel._push_integrated()
+
+        payload = panel.pipe_espectro.data
+        assert payload["unidade"] == "dB"
+        assert payload["calibrado"] is True
+        # 0 dB (T_A = 300 K) -> 10*log10(300) ~= 24.8 dB
+        np.testing.assert_allclose(payload["valores"], 10 * np.log10(300.0), rtol=1e-6)
+    finally:
+        panel.close()
+
+
+def test_waterfall_alterna_raw_e_calibrado(settings_file):
+    """O switch do waterfall troca entre dB cru e calibrado (T_A em dB)."""
+    from radioastro.application.calibration import Calibracao
+
+    panel = ControlPanel(settings_path=settings_file)
+    try:
+        freqs = np.linspace(1419.0, 1421.0, 8, dtype=np.float32)
+        panel._fft_bins = freqs.size
+        panel._freqs_mhz = freqs
+        panel._waterfall = np.full((3, freqs.size), -5.0, dtype=np.float32)
+        panel._calibracao = Calibracao(
+            frequencies_mhz=freqs,
+            hot_db=np.zeros(freqs.size),
+            cold_db=np.full(freqs.size, -10.0),
+        )
+        panel.chk_wf_calibrate.disabled = False
+        panel.chk_wf_calibrate.value = True
+
+        calibrado = panel.waterfall_data()
+        assert calibrado.shape == panel._waterfall.shape
+        assert np.isfinite(calibrado).all()
+        assert not np.allclose(calibrado, panel._waterfall)
+
+        imagem = panel._plot_waterfall(
+            (freqs, panel._waterfall_times, calibrado)
+        )
+        assert imagem.opts.get("plot").kwargs["title"] == "Waterfall · calibrado (dB)"
+
+        panel.chk_wf_calibrate.value = False
+        np.testing.assert_allclose(panel.waterfall_data(), panel._waterfall)
+        cru = panel._plot_waterfall(
+            (freqs, panel._waterfall_times, panel.waterfall_data())
+        )
+        assert cru.opts.get("plot").kwargs["title"] == "Waterfall"
+    finally:
+        panel.close()
+

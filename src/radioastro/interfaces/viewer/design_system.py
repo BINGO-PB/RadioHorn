@@ -21,6 +21,12 @@ PALETTE = {
     "tempo": "#e74c3c",
     "sucesso": "#10b981",
     "perigo": "#ef4444",
+    # Espectro integrado: baseline contínua azul, métrica suavizada em tom
+    # mais escuro e limites com cores quentes/frias de alto contraste.
+    "baseline": "#3b82f6",
+    "suavizada": "#0e7490",
+    "minimo": "#1d4ed8",
+    "maximo": "#f97316",
 }
 
 # CSS Global injetável para customização estética avançada

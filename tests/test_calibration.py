@@ -86,7 +86,8 @@ def test_baseline_da_selecao_usa_o_retangulo_do_waterfall():
 
 
 def test_painel_calibra_e_marca_baseline(settings_file, tmp_path, monkeypatch):
-    """No painel: carregar HOT/COLD habilita T_A e a baseline vira subtração."""
+    """No painel: carregar HOT/COLD habilita a calibração em dB e a baseline
+    vira subtração."""
     panel = ControlPanel(settings_path=settings_file)
     syn.gerar_exemplo(tmp_path, channels=8)
     monkeypatch.setattr(panel, "_output_directory", lambda: tmp_path)
@@ -109,12 +110,13 @@ def test_painel_calibra_e_marca_baseline(settings_file, tmp_path, monkeypatch):
         panel.chk_calibrate.value = True
         panel._push_integrated()
         payload = panel.pipe_espectro.data
-        assert payload["unidade"] == "K"
+        assert payload["unidade"] == "dB"
         assert payload["calibrado"] is True
         longe_da_linha = np.abs(freqs - verdade.linha_mhz) > 0.3
+        esperado_db = 10.0 * np.log10(verdade.t_sys_k)
         assert (
-            abs(np.nanmedian(payload["valores"][longe_da_linha]) - verdade.t_sys_k)
-            < 3.0
+            abs(np.nanmedian(payload["valores"][longe_da_linha]) - esperado_db)
+            < 0.5
         )
 
         # baseline automática passa a ser usada na subtração
@@ -123,10 +125,12 @@ def test_painel_calibra_e_marca_baseline(settings_file, tmp_path, monkeypatch):
         assert panel.chk_baseline.value is True
         assert "Baseline capturada" in panel.baseline_pane.object
 
-        # modo diferente de SKY desliga a calibração
+        # modo diferente de SKY desliga a calibração (espectro e waterfall)
         panel.calib_select.value = "HOT"
         assert panel.chk_calibrate.disabled
         assert panel.chk_calibrate.value is False
+        assert panel.chk_wf_calibrate.disabled
+        assert panel.chk_wf_calibrate.value is False
     finally:
         panel.close()
 
