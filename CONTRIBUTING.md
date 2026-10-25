@@ -51,6 +51,30 @@ uv run pre-commit run --all-files
    `test:`, `chore:`).
 6. Abra o PR usando o template em `.github/`.
 
+## Release
+
+1. Atualize `CHANGELOG.md` (seção da nova versão) e o número da versão em
+   `pyproject.toml` e `src/radioastro/__init__.py`.
+2. Sincronize o lockfile: `uv lock`.
+3. Valide o pacote:
+   ```bash
+   uv run ruff check src/radioastro tests
+   uv run pytest -m "not integration and not hardware"
+   uv build
+   uv run --with twine twine check dist/*
+   ```
+4. Commit `chore(release): vX.Y.Z` e crie a tag anotada:
+   ```bash
+   git tag -a vX.Y.Z -m "Minihorn vX.Y.Z"
+   git push origin HEAD --follow-tags
+   ```
+5. Publique a release no GitHub. O job `build` do workflow `ci-cd.yml` roda
+   `uv build`, `twine check` e envia os artefatos ao PyPI com o segredo
+   `PYPI_API_TOKEN`.
+
+As notas da release usam as categorias de `.github/release.yml` e devem
+apontar para o `CHANGELOG.md`.
+
 ## Atualizando os irmãos
 
 Os commits de `rfstream` e `bingo_sdhdf` estão fixados em
