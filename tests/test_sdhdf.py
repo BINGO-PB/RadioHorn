@@ -58,6 +58,18 @@ def test_roundtrip(recorded):
     assert provider.validar(path) == []
 
 
+def test_recorder_grava_versao_do_pacote(recorded):
+    """O SDHDF registra a versão instalada do Minihorn, não um literal."""
+    import h5py
+
+    from radioastro import __version__
+
+    path, _ = recorded
+    with h5py.File(path, "r") as handle:
+        versoes = handle["metadata/software_versions"]["SOFTWARE_VERSION"][:]
+    assert __version__.encode() in versoes
+
+
 def test_recorder_refuses_overwrite(tmp_path):
     path = tmp_path / "obs.hdf"
     kwargs = {"channels": 8, "center_frequency_hz": 1420e6, "sample_rate_hz": 1e6}

@@ -35,6 +35,8 @@ from bingo_sdhdf import factory
 from bingo_sdhdf.application.create import BandShape
 from bingo_sdhdf.domain.data_model import DatasetNode, LazyDataset, SdhdfDocument
 
+from radioastro import __version__ as MINIHORN_VERSION
+
 BAND = "beam_0/band_0"
 BAND_PARAMETERS_PATH = "beam_0/metadata/band_parameters"
 DATA_PATH = f"{BAND}/astronomy_data/data"
@@ -333,7 +335,7 @@ class SdhdfRecorder:
                 process=PROCESS_NAME,
                 software="minihorn",
                 description="Console científico Minihorn",
-                version="0.2.0",
+                version=MINIHORN_VERSION,
             )
             self._rows_written = 0
 
