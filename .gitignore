@@ -72,3 +72,6 @@ coverage.xml
 
 # Local Agent / AI metadata (if untracked)
 skills-lock.json
+
+# Artefatos do preview de diagramas (Mermaid exportado pelo editor)
+content/02_main/03_Coding/*.drawio.svg
