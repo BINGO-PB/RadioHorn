@@ -1,10 +1,10 @@
 [operator]
-name = "Raphael"
+name = "RadioHorn"
 antenna = "Minihorn-01"
 
 [instrument]
 frequency_mhz = 1420.0
-sample_rate_mhz = 10.0
+sample_rate_mhz = 2.0
 gain_db = 40
 
 [processing]
@@ -17,7 +17,7 @@ window = "hann"
 remove_dc = true
 
 [rfstream]
-target = "uhd://192.168.10.14"
+target = "uhd://192.168.10.13"
 publish_hz = 5.0
 history_rows = 300
 control_timeout = 2.0
