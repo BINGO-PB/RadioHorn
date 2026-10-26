@@ -32,9 +32,7 @@ class _ConsoleTemplate(pn.Template):
         if items is None:  # API interna do Panel mudou: usa o caminho oficial
             return super().add_panel(name, panel, tags or [])
         if name in items:
-            raise ValueError(
-                f"The name {name} has already been used for another panel."
-            )
+            raise ValueError(f"The name {name} has already been used for another panel.")
         items[name] = (pn.panel(panel), tags or [])
 
 
@@ -82,9 +80,7 @@ def _deferred(layout: pn.viewable.Viewable, label: str) -> pn.Column:
 
 def create_app() -> pn.Template:
     """Build the five-tab console around a single live-data hub."""
-    pn.extension(
-        "holoviews", "tabulator", notifications=True, raw_css=[RAW_CSS], theme="dark"
-    )
+    pn.extension("holoviews", "tabulator", notifications=True, raw_css=[RAW_CSS], theme="dark")
 
     template_dir = os.path.dirname(os.path.abspath(__file__))
     template_path = os.path.join(template_dir, "template.html")
@@ -101,24 +97,21 @@ def create_app() -> pn.Template:
     history_panel = HistoryPanel()
 
     template.add_panel("tab_planning", planning_tab.get_layout())
-    template.add_panel(
-        "tab_control", _deferred(control_panel.get_layout(), "controle SDR")
-    )
+    template.add_panel("tab_control", _deferred(control_panel.get_layout(), "controle SDR"))
     if ENABLE_DASHBOARD:
-        template.add_panel(
-            "tab_dashboard", _deferred(Dashboard(hub=hub).get_layout(), "painel")
-        )
+        template.add_panel("tab_dashboard", _deferred(Dashboard(hub=hub).get_layout(), "painel"))
     template.add_panel("tab_skymap", _deferred(skymap.get_layout(), "mapa celeste"))
-    template.add_panel(
-        "tab_history", _deferred(history_panel.get_layout(), "histórico")
-    )
+    template.add_panel("tab_history", _deferred(history_panel.get_layout(), "histórico"))
     return template
 
 
 def main() -> None:
     """Entry point of the ``radioastro-viewer`` console script."""
+    # ``create_app`` é passada como fábrica: o Panel monta um template por
+    # sessão, o que dá a cada cliente seu próprio ``curdoc``. É o que permite
+    # adiar as abas pesadas e disparar a descoberta de hardware no carregamento.
     pn.serve(
-        app,
+        create_app,
         port=int(os.environ.get("MINIHORN_PORT", "5006")),
         address=os.environ.get("MINIHORN_HOST", "0.0.0.0"),
         show=False,

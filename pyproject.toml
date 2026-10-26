@@ -56,8 +56,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# ``rfstream`` importa ``pyuhd`` apenas quando o alvo é ``uhd://``.
-uhd = ["uhd>=4.6"]
+# ``rfstream`` importa ``pyuhd`` apenas quando o alvo é ``uhd://``. O PyPI só
+# publica wheels para Windows; no Linux os bindings vêm do build do UHD
+# (``rfstream/scripts/link_pyuhd.sh`` liga no venv).
+uhd = ["uhd>=4.10,<4.11; sys_platform == 'win32'"]
 zmq = ["pyzmq>=26"]
 docs = [
     "sphinx>=7.0",

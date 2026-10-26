@@ -32,8 +32,12 @@ from radioastro.application.calibration import (
 from radioastro.application.live_data import LiveDataHub, SpectrumSnapshot
 from radioastro.domain.shared.paths import get_observations_dir
 from radioastro.infrastructure.adapters.rf_sources import (
+    RFSource,
+    cached_sources,
+    refresh_sources,
     source_options,
     source_value,
+    sources_version,
 )
 from radioastro.infrastructure.adapters.rfstream_adapter import (
     RFStreamConfig,
@@ -58,6 +62,18 @@ def _recorder_class():
 
 
 _WATERFALL_ROWS = 100
+
+# Quanto tempo o botão de varredura espera o rfstream publicar um resultado
+# antes de parar o polling: uma rede muda não pode deixar o botão girando.
+SOURCE_SCAN_TIMEOUT_S = 120.0
+
+# Taxas oferecidas no seletor. O RTL-SDR satura em 3,2 MS/s; o USRP (B210)
+# chega a 25 MS/s, então a lista vai até lá e a taxa é validada na fonte
+# escolhida ao iniciar a observação.
+SAMPLE_RATE_OPTIONS_MHZ = (1.0, 2.0, 2.4, 3.2, 5.0, 10.0, 15.0, 20.0, 25.0)
+
+RTL_SDR_MAX_RATE_MHZ = 3.2
+"""Teto prático do R820T2; acima disso o dongle perde amostras."""
 
 # kdims únicos por gráfico: o HoloViews compartilha ranges entre plots do mesmo
 # documento quando as dimensões têm o mesmo nome, o que deixava o espectro
@@ -148,21 +164,34 @@ class ControlPanel:
             name="Antena / Receptor", value=str(op.get("antenna", "Minihorn-01"))
         )
         configured_target = str(rf.get("target", "fake://"))
-        self._source_targets = source_options(configured_target)
+        # A varredura de rede é do rfstream e roda em segundo plano: abrir o
+        # console nunca espera por ela. O que já estiver em cache entra agora.
+        self._sources: list[RFSource] = cached_sources() or []
+        self._source_targets = source_options(self._sources, configured_target)
         self.source_select = pn.widgets.Select(
             name="Fonte RF",
             options=list(self._source_targets),
-            value=source_value(configured_target),
-            description="Fontes detectadas: simulação, USRPs e RTL-SDR.",
+            value=source_value(self._sources, configured_target),
+            description=(
+                "Detectadas pelo rfstream: simulação, USRP e RTL-SDR "
+                "(local ou num host com rfstreamd)."
+            ),
         )
         self.btn_scan = pn.widgets.Button(
             name="",
             icon="refresh",
             width=44,
             button_type="light",
-            description="Detectar fontes novamente.",
+            description="Procurar hardware novamente (rfstream).",
         )
         self.btn_scan.on_click(self._on_scan_sources)
+        self._sources_version = sources_version()
+        self._sources_callback = None
+        self._poll_deadline = 0.0
+        if pn.state.curdoc is not None:
+            pn.state.onload(self._start_source_scan)
+        # Sem sessão (testes/notebook) nada é disparado: a varredura só roda ao
+        # clicar na atualização, para que importar o console nunca toque a rede.
         self.freq_input = pn.widgets.FloatInput(
             name="Frequência Central (MHz)",
             value=float(inst.get("frequency_mhz", 1420.0)),
@@ -172,7 +201,7 @@ class ControlPanel:
         )
         self.srate_select = pn.widgets.Select(
             name="Taxa de Amostragem (MHz)",
-            options=[1.0, 2.0, 2.4, 3.2],
+            options=list(SAMPLE_RATE_OPTIONS_MHZ),
             value=float(inst.get("sample_rate_mhz", 2.0)),
         )
         self.gain_slider = pn.widgets.IntSlider(
@@ -193,6 +222,12 @@ class ControlPanel:
             start=0.1,
             end=60.0,
             description="Acúmulo de tempo para mitigar ruído térmico.",
+        )
+        # Um front end real entrega um pico de LO no centro da banda; sem remover
+        # a média por quadro esse bin domina a escala de cor do waterfall.
+        self.chk_remove_dc = pn.widgets.Switch(
+            name="Remover DC (pico central)",
+            value=bool(proc.get("remove_dc", False)),
         )
         self.calib_select = pn.widgets.Select(
             name="Modo de Observação",
@@ -836,10 +871,45 @@ class ControlPanel:
         )
 
     @staticmethod
+    def _robust_limits(
+        values: Any, *, low_pct: float = 1.0, high_pct: float = 99.0, pad: float = 0.08
+    ) -> tuple[float, float] | None:
+        """Faixa de cor robusta: ignora NaN e picos isolados.
+
+        Um front end real entrega um pico estreito de LO no centro da banda e
+        uma queda suave nas bordas. Escalar pela matriz inteira (como o Bokeh faz
+        sem ``clim``) deixa o pico com toda a paleta e o ruído esmagado numa
+        faixa estreita — o que parece um gradiente curvo em vez de ruído.
+
+        Args:
+            values: Matriz de potências em dB.
+            low_pct: Percentil inferior usado como piso.
+            high_pct: Percentil superior usado como teto.
+            pad: Folga relativa aplicada nas duas pontas.
+
+        Returns:
+            ``(baixo, alto)`` ou ``None`` quando não há nenhum valor finito.
+        """
+        dados = np.asarray(values, dtype=float)
+        finitos = dados[np.isfinite(dados)]
+        if finitos.size == 0:
+            return None
+        low, high = np.percentile(finitos, [low_pct, high_pct])
+        if high <= low:
+            high = low + 1.0
+        folga = pad * (high - low)
+        return (float(low - folga), float(high + folga))
+
+    @staticmethod
     def _adaptive_ylim(
         series: list[np.ndarray],
     ) -> tuple[float, float] | None:
-        """Faixa vertical adaptativa com 8% de folga sobre os dados finitos."""
+        """Faixa vertical adaptativa, robusta a picos isolados.
+
+        Mesma razão do ``clim`` do waterfall: um pico único de DC não pode
+        esmagar a escala do espectro, senão a linha inteira parece uma curva
+        achatada.
+        """
         partes = []
         for serie in series:
             valores = np.asarray(serie, dtype=float)
@@ -848,12 +918,7 @@ class ControlPanel:
                 partes.append(finitos)
         if not partes:
             return None
-        dados = np.concatenate(partes)
-        low, high = float(dados.min()), float(dados.max())
-        if high <= low:
-            high = low + 1.0
-        folga = 0.08 * (high - low)
-        return (low - folga, high + folga)
+        return ControlPanel._robust_limits(np.concatenate(partes))
 
     def _plot_waterfall(self, data, x_range=None, y_range=None):
         freqs, times, matrix = data
@@ -867,22 +932,30 @@ class ControlPanel:
             t_low, t_high = t_low, t_low + 1.0
         switch = getattr(self, "chk_wf_calibrate", None)
         calibrado = bool(switch and switch.value)
+        opcoes: dict[str, Any] = {
+            "cmap": "viridis",
+            "colorbar": True,
+            "title": "Waterfall · calibrado (dB)" if calibrado else "Waterfall",
+            "axiswise": True,
+            "tools": _PLOT_TOOLS,
+            "active_tools": ["wheel_zoom"],
+            "responsive": True,
+            "min_height": 300,
+            "hooks": [apply_plot_theme],
+        }
+        # Sem ``clim`` o Bokeh escala pela matriz inteira e um único pico de LO no
+        # centro achata todo o resto, o que aparece como faixas "curvas" no
+        # waterfall. ``clim=None`` não é aceito pelo parâmetro, então só entra
+        # quando há dado finito.
+        limites = self._robust_limits(matrix)
+        if limites is not None:
+            opcoes["clim"] = limites
         return hv.Image(
             matrix,
             bounds=(f_low, t_low, f_high, t_high),
             kdims=_WATERFALL_KDIMS,
             vdims=_WATERFALL_VDIMS,
-        ).opts(
-            cmap="viridis",
-            colorbar=True,
-            title="Waterfall · calibrado (dB)" if calibrado else "Waterfall",
-            axiswise=True,
-            tools=_PLOT_TOOLS,
-            active_tools=["wheel_zoom"],
-            responsive=True,
-            min_height=300,
-            hooks=[apply_plot_theme],
-        )
+        ).opts(**opcoes)
 
     # -- commands ----------------------------------------------------------
 
@@ -890,6 +963,40 @@ class ControlPanel:
         """Target rfstream correspondente à fonte escolhida na interface."""
         label = str(self.source_select.value or "")
         return self._source_targets.get(label, "fake://")
+
+    def selected_kind(self) -> str:
+        """Tipo da fonte escolhida (``fake``, ``uhd``, ``rtlsdr-host``...).
+
+        Olha o target, não o rótulo: um target digitado à mão no
+        ``settings.toml`` também precisa ser reconhecido.
+        """
+        target = self.selected_target()
+        for source in self._sources:
+            if source.target == target:
+                return source.kind
+        if target.startswith("uhd://"):
+            return "uhd"
+        if target.startswith("tcp://"):
+            return "rtlsdr-host"
+        return "fake" if target.startswith("fake://") else ""
+
+    def validated_sample_rate(self) -> float:
+        """Taxa escolhida em MHz, recusando o que a fonte não entrega.
+
+        Returns:
+            A taxa em MHz, pronta para virar ``sample_rate_hz``.
+
+        Raises:
+            ValueError: Se um RTL-SDR foi escolhido com taxa acima do teto.
+        """
+        rate = float(self.srate_select.value)
+        rtl = self.selected_kind() in {"rtlsdr-local", "rtlsdr-host"}
+        if rtl and rate > RTL_SDR_MAX_RATE_MHZ:
+            raise ValueError(
+                f"RTL-SDR aceita no máximo {RTL_SDR_MAX_RATE_MHZ:.1f} MS/s "
+                f"(pedido: {rate:.1f} MHz). Reduza a taxa ou escolha um USRP."
+            )
+        return rate
 
     # -- observação importada (TOML) ---------------------------------------
 
@@ -985,6 +1092,7 @@ class ControlPanel:
             self.gain_slider,
             self.fft_select,
             self.integ_input,
+            self.chk_remove_dc,
             self.output_input,
             self.load_input,
         ):
@@ -998,15 +1106,60 @@ class ControlPanel:
         if pn.state.notifications:
             pn.state.notifications.info("Parâmetros liberados para edição.")
 
-    def _on_scan_sources(self, event=None) -> None:
-        """Revarre o hardware e atualiza a caixa de fontes."""
+    def _start_source_scan(self) -> None:
+        """Dispara a varredura do rfstream e arma a coleta do resultado."""
+        refresh_sources(self.settings)
+        self._arm_source_poll()
+
+    def _arm_source_poll(self) -> None:
+        """Cria o polling que aplica o resultado da varredura quando ele chega."""
+        if pn.state.curdoc is None:
+            return
+        self._poll_deadline = time.monotonic() + SOURCE_SCAN_TIMEOUT_S
+        if self._sources_callback is not None:
+            return
+        self._sources_callback = pn.state.add_periodic_callback(self._sync_sources, period=500)
+
+    def _stop_source_poll(self) -> None:
+        """Encerra o polling da descoberta e libera o botão de varredura."""
+        if self._sources_callback is not None:
+            self._sources_callback.stop()
+            self._sources_callback = None
+        self.btn_scan.loading = False
+
+    def _sync_sources(self) -> None:
+        """Aplica o último resultado da descoberta ao seletor de fontes."""
+        sources = cached_sources()
+        if sources is None or sources_version() == self._sources_version:
+            # Nada novo ainda: espera, mas não para sempre — uma varredura
+            # travada não pode deixar o botão girando indefinidamente.
+            if time.monotonic() < self._poll_deadline:
+                return
+            self._stop_source_poll()
+            return
         configured = self.selected_target()
-        self._source_targets = source_options(configured, use_cache=False)
+        self._sources = sources
+        self._source_targets = source_options(sources, configured)
         self.source_select.options = list(self._source_targets)
-        self.source_select.value = source_value(configured, use_cache=False)
+        self.source_select.value = source_value(sources, configured)
+        self._sources_version = sources_version()
+        self._stop_source_poll()
         if pn.state.notifications:
-            total = len(self._source_targets)
-            pn.state.notifications.info(f"{total} fonte(s) disponível(is).")
+            remotas = sum(1 for fonte in sources if fonte.kind != "fake")
+            pn.state.notifications.info(
+                f"{len(sources)} fonte(s) RF disponível(is), {remotas} além da simulação."
+            )
+
+    def _on_scan_sources(self, event=None) -> None:
+        """Rede, UHD e RTL-SDR: pede uma varredura nova ao rfstream.
+
+        A varredura (rede local, UHD e SSH) roda numa thread do adaptador, então
+        o clique responde na hora: o botão fica em ``loading`` e o resultado
+        entra por :meth:`_sync_sources` assim que a thread publicar.
+        """
+        self.btn_scan.loading = True
+        refresh_sources(self.settings)
+        self._arm_source_poll()
 
     def _controller_for_target(self) -> RFStreamController:
         target = self.selected_target()
@@ -1057,6 +1210,8 @@ class ControlPanel:
         return "  \n".join(lines)
 
     def _on_checar(self, event=None) -> None:
+        self._sync_sources()
+        self._arm_source_poll()
         self.btn_checar.loading = True
         try:
             self._controller_for_target().connect()
@@ -1078,20 +1233,18 @@ class ControlPanel:
         try:
             controller = self._controller_for_target()
             processing = self._effective_processing()
+            taxa_mhz = self.validated_sample_rate()
             controller.configure(
                 center_frequency_hz=float(self.freq_input.value) * 1e6,
-                sample_rate_hz=float(self.srate_select.value) * 1e6,
+                sample_rate_hz=taxa_mhz * 1e6,
                 gain=float(self.gain_slider.value),
                 fft_size=int(self.fft_select.value),
                 integration_s=float(self.integ_input.value),
-                # janela e remove_dc só existem no TOML (não têm widget)
                 window=str(processing.get("window", self._window)),
-                remove_dc=bool(processing.get("remove_dc", False)),
+                remove_dc=bool(self.chk_remove_dc.value),
             )
             self._fft_bins = int(self.fft_select.value)
-            self._freqs_mhz = self._frequency_axis(
-                float(self.freq_input.value), float(self.srate_select.value)
-            )
+            self._freqs_mhz = self._frequency_axis(float(self.freq_input.value), taxa_mhz)
             # Nova observação: zera waterfall/histórico e reajusta a banda
             self._elapsed_origin = time.monotonic()
             self._waterfall_times = np.zeros(_WATERFALL_ROWS, dtype=np.float32)
@@ -1103,7 +1256,7 @@ class ControlPanel:
                 path,
                 channels=self._fft_bins,
                 center_frequency_hz=float(self.freq_input.value) * 1e6,
-                sample_rate_hz=float(self.srate_select.value) * 1e6,
+                sample_rate_hz=taxa_mhz * 1e6,
                 gain=float(self.gain_slider.value),
                 metadata={
                     "operador": self.operator_input.value,
@@ -1189,7 +1342,7 @@ class ControlPanel:
                 "integration_time_sec": float(self.integ_input.value),
                 "calibration_mode": self.calib_select.value,
                 "window": self._effective_processing().get("window", self._window),
-                "remove_dc": bool(self._effective_processing().get("remove_dc", False)),
+                "remove_dc": bool(self.chk_remove_dc.value),
             },
             "rfstream": {
                 **self.settings.get("rfstream", {}),
@@ -1268,6 +1421,7 @@ class ControlPanel:
             section("Backend Digital"),
             self.fft_select,
             self.integ_input,
+            self.chk_remove_dc,
             self.calib_select,
             pn.Spacer(height=12),
             section("Registro (SDHDF)"),

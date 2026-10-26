@@ -46,7 +46,8 @@ def test_non_default_tabs_wait_for_client_load():
     """As abas com gráficos são montadas só no onload da sessão.
 
     A aba "Gráficos em Tempo Real" está desabilitada (``ENABLE_DASHBOARD``),
-    por isso são três abas adiadas.
+    por isso são três abas adiadas. Além delas, o carregamento da sessão também
+    é usado para disparar a descoberta de hardware do rfstream.
     """
     doc = _session_document()
 
@@ -54,7 +55,7 @@ def test_non_default_tabs_wait_for_client_load():
         app_module.create_app()
         queued = list(pn.state._onload.get(doc, []))
 
-    assert len(queued) == 3
+    assert len(queued) == 4
 
     for callback, _threaded in queued:
         callback()
@@ -112,9 +113,7 @@ def test_header_usa_o_logo_bingo():
     assert uri.startswith("data:image/png;base64,")
     assert len(uri) > 1000
 
-    html = (Path(app_module.__file__).parent / "template.html").read_text(
-        encoding="utf-8"
-    )
+    html = (Path(app_module.__file__).parent / "template.html").read_text(encoding="utf-8")
     assert 'src="{{ logo_uri }}"' in html
     assert 'alt="BINGO"' in html
 
@@ -126,9 +125,7 @@ def test_template_embeda_apenas_roots_existentes():
     500: o ``embed`` continuava presente (mesmo dentro de comentário HTML, que
     o Jinja avalia) e o Bokeh não achava o root.
     """
-    html = (Path(app_module.__file__).parent / "template.html").read_text(
-        encoding="utf-8"
-    )
+    html = (Path(app_module.__file__).parent / "template.html").read_text(encoding="utf-8")
     # comentários Jinja não são avaliados pelo Panel: ignorá-los aqui também
     sem_comentarios = re.sub(r"\{#.*?#\}", "", html, flags=re.DOTALL)
     embutidos = set(re.findall(r"embed\(roots\.(\w+)\)", sem_comentarios))

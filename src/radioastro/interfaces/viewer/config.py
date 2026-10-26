@@ -22,7 +22,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "integration_time_sec": 1.0,
         "calibration_mode": "SKY",
         "window": "hann",
-        "remove_dc": False,
+        # O pico de DC/LO de um front end real aparece como um bin central que
+        # domina a escala do waterfall; remover a média por quadro é o default.
+        "remove_dc": True,
     },
     "rfstream": {
         # ``fake://`` (bancada), ``uhd://<ip>`` (USRP direto) ou um host com
@@ -31,6 +33,27 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "publish_hz": 5.0,
         "history_rows": 300,
         "control_timeout": 2.0,
+    },
+    # Descoberta de hardware: repassada ao rfstream.discovery, que varre a rede
+    # local atrás de um plano de controle rfstreamd e pergunta ao UHD pelos
+    # USRPs. As credenciais só são usadas para inspecionar hosts por SSH.
+    "discovery": {
+        "subnets": [],  # vazio = sub-rede das interfaces locais
+        "control_port": 50001,
+        "timeout": 1.0,
+        "workers": 64,
+        "ssh": True,
+        "ssh_port": 22,
+        "ssh_timeout": 10.0,
+        "max_ssh_hosts": 8,
+        "username": "",
+        "password": "",  # prefira MINIHORN_SSH_PASSWORD no ambiente
+        "key_path": "~/.ssh/id_ed25519",
+        "uhd": True,
+        "uhd_timeout": 10.0,
+        "uhd_addrs": [],  # USRP com IP fixo fora da sub-rede do broadcast
+        "local": True,
+        "cache_seconds": 15.0,
     },
     "output": {
         "filename_prefix": "obs",

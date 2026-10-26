@@ -70,10 +70,20 @@ precisa de GNU Radio/UHD via conda.
 ### Extras opcionais
 
 ```bash
-uv sync --extra uhd     # USRP direto via pyuhd
+uv sync --extra uhd     # pyuhd (só há wheel no PyPI para Windows)
 uv sync --extra zmq     # legado ZMQ (não usado pelo caminho principal)
 uv sync --group docs    # Sphinx/Myst
 ```
+
+No Linux os bindings do UHD vêm do próprio build do UHD, não do PyPI. Depois de
+`uv sync`, ligue-os no ambiente:
+
+```bash
+../rfstream/scripts/link_pyuhd.sh        # ou: ../rfstream/scripts/link_pyuhd.sh .venv
+```
+
+Sem isso o alvo `uhd://` e a enumeração por `pyuhd` não funcionam; a descoberta
+cai para o CLI `uhd_find_devices`, que precisa estar no `PATH`.
 
 ## Uso
 
@@ -105,6 +115,29 @@ O painel **Controle SDR** permite trocar o `target` em tempo de execução e
 mostra o estado do plano de controle (centro, taxa, ganho, amostras, pacotes
 perdidos). O arquivo só é criado ao iniciar a observação e é finalizado com
 `UTC_END`/`OBSERVATION_STATUS` ao parar.
+
+### Descoberta de hardware
+
+A varredura é do `rfstream` (`rfstream.discovery`), não da interface: o console
+só traduz o resultado em rótulos. O `rfstream` varre as sub-redes de
+`[discovery] subnets`, pergunta ao UHD pelos USRPs e, para os hosts que aceitam
+SSH, confirma com as credenciais indicadas se há um RTL-SDR plugado ou o
+`rfstreamd` instalado.
+
+```toml
+[discovery]
+subnets = ["192.168.10.0/24"]   # vazio = sub-rede das interfaces locais
+timeout = 1.0                   # por host, em segundos
+username = "uirapuru"
+key_path = "~/.ssh/id_ed25519"
+# password = ""                 # prefira MINIHORN_SSH_PASSWORD no ambiente
+```
+
+A senha nunca deve ser versionada: use `export MINIHORN_SSH_PASSWORD=...`, que
+tem precedência sobre o arquivo. A varredura roda em segundo plano ao abrir o
+console e no botão de atualizar da aba **Controle SDR**; sem hardware novo, a
+simulação continua disponível. Detalhes do contrato em
+`rfstream/docs/HARDWARE.md` (seção *Find the hardware*).
 
 ## Dados e Skyfield
 

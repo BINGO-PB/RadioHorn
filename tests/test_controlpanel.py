@@ -85,17 +85,152 @@ def test_source_select_lists_detected_sources(settings_file):
         panel.close()
 
 
-def test_detect_rf_sources_starts_with_simulation():
-    from radioastro.infrastructure.adapters.rf_sources import (
-        FAKE_SOURCE,
-        detect_rf_sources,
-    )
+def test_detect_rf_sources_starts_with_simulation(monkeypatch):
+    from radioastro.infrastructure.adapters import rf_sources
 
-    sources = detect_rf_sources(use_cache=False)
-    assert sources[0] == FAKE_SOURCE
+    # A varredura real (rede, UHD, sysfs) é do rfstream: aqui só a tradução.
+    monkeypatch.setattr(
+        rf_sources,
+        "discover_sources",
+        lambda config, use_cache=True: [
+            rf_sources.DiscoveredSource("Simulation (fake)", "fake://", "fake"),
+            rf_sources.DiscoveredSource(
+                "USRP B210", "uhd://192.168.10.50", "uhd", host="192.168.10.50"
+            ),
+        ],
+    )
+    rf_sources.reset_sources()
+
+    sources = rf_sources.detect_rf_sources(use_cache=False)
+    assert sources[0] == rf_sources.FAKE_SOURCE
     # alvos sempre utilizáveis pelo rfstream
     for source in sources:
         assert "://" in source.target
+
+
+def test_scan_button_delegates_without_blocking(settings_file, monkeypatch):
+    """Rede, UHD e SSH são do rfstream e rodam fora da thread da UI."""
+    from radioastro.infrastructure.adapters import rf_sources
+    from radioastro.interfaces.viewer import controlpanel as controlpanel_module
+
+    chamadas = []
+    monkeypatch.setattr(
+        controlpanel_module,
+        "refresh_sources",
+        lambda settings: chamadas.append(settings) or True,
+    )
+
+    def bloqueante(*args, **kwargs):
+        raise AssertionError("a varredura não pode rodar na thread do clique")
+
+    monkeypatch.setattr(rf_sources, "detect_rf_sources", bloqueante)
+
+    panel = ControlPanel(settings_path=settings_file)
+    try:
+        panel._on_scan_sources()
+        assert chamadas, "o clique deve pedir a varredura ao adaptador"
+        # sem sessão não há polling: o botão só é liberado quando o resultado vem
+        assert panel.btn_scan.loading is True
+    finally:
+        panel.close()
+
+
+def test_sync_sources_applies_the_published_result(settings_file, monkeypatch):
+    """Quando a thread publica, o seletor ganha as fontes e o botão é liberado."""
+    from radioastro.interfaces.viewer import controlpanel as controlpanel_module
+
+    detectadas = [
+        controlpanel_module.RFSource("Simulação (fake)", "fake://", "fake"),
+        controlpanel_module.RFSource("USRP B210", "uhd://192.168.10.50", "uhd"),
+    ]
+    monkeypatch.setattr(controlpanel_module, "cached_sources", lambda: detectadas)
+    monkeypatch.setattr(controlpanel_module, "sources_version", lambda: 7)
+
+    panel = ControlPanel(settings_path=settings_file)
+    try:
+        panel.btn_scan.loading = True
+        panel._sync_sources()
+
+        assert panel.btn_scan.loading is False
+        assert "USRP B210" in panel.source_select.options
+        assert panel._sources_version == 7
+    finally:
+        panel.close()
+
+
+def test_sync_sources_gives_up_after_the_deadline(settings_file, monkeypatch):
+    """Sem resultado, o polling para e o botão não fica girando para sempre."""
+    from radioastro.interfaces.viewer import controlpanel as controlpanel_module
+
+    monkeypatch.setattr(controlpanel_module, "cached_sources", lambda: None)
+    parados = []
+
+    panel = ControlPanel(settings_path=settings_file)
+    try:
+        panel.btn_scan.loading = True
+        panel._poll_deadline = 0.0  # já venceu
+        panel._stop_source_poll = lambda: parados.append(1)  # type: ignore[method-assign]
+        panel._sync_sources()
+
+        assert parados == [1]
+    finally:
+        panel.close()
+
+
+def test_sample_rate_options_reach_the_usrp_bandwidth(settings_file):
+    """O USRP entrega 25 MS/s; o seletor precisa oferecer isso."""
+    panel = ControlPanel(settings_path=settings_file)
+    try:
+        assert max(panel.srate_select.options) == 25.0
+        assert 2.4 in panel.srate_select.options
+    finally:
+        panel.close()
+
+
+def test_rtl_sdr_rejects_rates_above_the_dongle_limit(settings_file):
+    """RTL-SDR satura em 3,2 MS/s: pedir 25 precisa falhar com mensagem clara."""
+    import pytest
+
+    from radioastro.infrastructure.adapters.rf_sources import FAKE_SOURCE, RFSource
+
+    panel = ControlPanel(settings_path=settings_file)
+    try:
+        panel._sources = [
+            FAKE_SOURCE,
+            RFSource("RTL-SDR em 10.0.0.2", "tcp://10.0.0.2:50001", "rtlsdr-host"),
+        ]
+        panel._source_targets = {source.label: source.target for source in panel._sources}
+        panel.source_select.options = list(panel._source_targets)
+        panel.source_select.value = "RTL-SDR em 10.0.0.2"
+        panel.srate_select.value = 25.0
+
+        assert panel.selected_kind() == "rtlsdr-host"
+        with pytest.raises(ValueError, match=r"no máximo 3\.2 MS/s"):
+            panel.validated_sample_rate()
+
+        # a simulação não tem esse limite
+        panel.source_select.value = FAKE_SOURCE.label
+        assert panel.validated_sample_rate() == 25.0
+    finally:
+        panel.close()
+
+
+def test_usrp_accepts_25_mhz(settings_file):
+    from radioastro.infrastructure.adapters.rf_sources import FAKE_SOURCE, RFSource
+
+    panel = ControlPanel(settings_path=settings_file)
+    try:
+        usrp = RFSource("USRP 192.168.10.50", "uhd://192.168.10.50", "uhd")
+        panel._sources = [FAKE_SOURCE, usrp]
+        panel._source_targets = {source.label: source.target for source in panel._sources}
+        panel.source_select.options = list(panel._source_targets)
+        panel.source_select.value = usrp.label
+        panel.srate_select.value = 25.0
+
+        assert panel.selected_kind() == "uhd"
+        assert panel.validated_sample_rate() == 25.0
+    finally:
+        panel.close()
 
 
 def test_integrated_spectrum_uses_band_and_time_window(settings_file):
@@ -544,5 +679,52 @@ def test_waterfall_alterna_raw_e_calibrado(settings_file):
         np.testing.assert_allclose(panel.waterfall_data(), panel._waterfall)
         cru = panel._plot_waterfall((freqs, panel._waterfall_times, panel.waterfall_data()))
         assert cru.opts.get("plot").kwargs["title"] == "Waterfall"
+    finally:
+        panel.close()
+
+
+# -- escala de cor / remoção de DC ------------------------------------------
+
+
+def test_robust_limits_ignore_an_isolated_dc_spike():
+    """Um pico único de LO não pode definir o teto da escala de cor."""
+    linha = np.concatenate([np.full(1024, -80.0), [-42.0]])
+
+    low, high = ControlPanel._robust_limits(linha)
+
+    assert high < -70.0          # o pico ficou de fora
+    assert low <= -80.0
+
+
+def test_robust_limits_without_data_is_none():
+    assert ControlPanel._robust_limits(np.full((4, 4), np.nan)) is None
+
+
+def test_waterfall_survives_an_empty_matrix(settings_file):
+    """Antes da primeira integração a matriz é só NaN: ``clim`` não aceita None."""
+    panel = ControlPanel(settings_path=settings_file)
+    try:
+        vazio = np.full((10, 64), np.nan, dtype=np.float32)
+        freqs = np.linspace(1415.0, 1425.0, 64)
+        imagem = panel._plot_waterfall((freqs, np.arange(10.0), vazio))
+        assert imagem is not None
+    finally:
+        panel.close()
+
+
+def test_remove_dc_switch_follows_the_settings(settings_file, tmp_path):
+    from radioastro.interfaces.viewer.config import load_settings, save_settings
+
+    caminho = tmp_path / "settings.toml"
+    base = load_settings(settings_file)
+    base["processing"]["remove_dc"] = True
+    save_settings(base, caminho)
+
+    panel = ControlPanel(settings_path=caminho)
+    try:
+        assert panel.chk_remove_dc.value is True
+        panel.chk_remove_dc.value = False
+        panel._on_salvar()
+        assert load_settings(caminho)["processing"]["remove_dc"] is False
     finally:
         panel.close()

@@ -4,7 +4,7 @@ antenna = "Minihorn-01"
 
 [instrument]
 frequency_mhz = 1420.0
-sample_rate_mhz = 2.0
+sample_rate_mhz = 10.0
 gain_db = 40
 
 [processing]
@@ -12,11 +12,12 @@ fft_bins = 4096
 integration_time_sec = 1.0
 calibration_mode = "SKY"
 window = "hann"
-remove_dc = false
+# Um front end real entrega um pico de LO no centro da banda; sem remover a
+# média por quadro esse bin domina a escala de cor do waterfall.
+remove_dc = true
 
 [rfstream]
-# fake:// (bancada) | uhd://192.168.10.50 | host-ou-ip com rfstreamd
-target = "fake://"
+target = "uhd://192.168.10.14"
 publish_hz = 5.0
 history_rows = 300
 control_timeout = 2.0
