@@ -200,11 +200,7 @@ class SdhdfProvider:
         chunks = (max(1, min(256, n_rows)), 1, n_channels, 1)
         lazy = da.from_array(raw, chunks=chunks, lock=True)[:, 0, :, 0]
 
-        times = (
-            handle[TIME_PATH][:]
-            if TIME_PATH in handle
-            else np.arange(n_rows, dtype=float)
-        )
+        times = handle[TIME_PATH][:] if TIME_PATH in handle else np.arange(n_rows, dtype=float)
         if FREQUENCY_PATH in handle:
             freq_raw = handle[FREQUENCY_PATH][:]
             frequencies_mhz = np.asarray(
@@ -226,9 +222,7 @@ class SdhdfProvider:
                 "path": str(path),
                 "sdhdf_version": document.version,
                 "center_frequency": float(attrs.get("frequencia_central_mhz") or 0.0),
-                "sample_rate": float(attrs["raw"].get("CHANNEL_WIDTH") or 0.0)
-                * n_channels
-                * 1e3,
+                "sample_rate": float(attrs["raw"].get("CHANNEL_WIDTH") or 0.0) * n_channels * 1e3,
                 "unit": "linear power",
             },
         )
@@ -345,9 +339,7 @@ class SdhdfRecorder:
         factory.record_history(
             self.path,
             process=PROCESS_NAME,
-            description=(
-                "Continuação da aquisição" if self.resume else "Início da aquisição"
-            ),
+            description=("Continuação da aquisição" if self.resume else "Início da aquisição"),
             arguments=(
                 f"center={self.center_frequency_hz:.0f}Hz "
                 f"sr={self.sample_rate_hz:.0f}Hz "
@@ -373,9 +365,7 @@ class SdhdfRecorder:
             raise RuntimeError("chame open() antes de append()")
         block = np.asarray(power, dtype=np.float32)
         if block.ndim != 2 or block.shape[1] != self.channels:
-            raise ValueError(
-                f"power deve ter shape (n, {self.channels}), recebido {block.shape}"
-            )
+            raise ValueError(f"power deve ter shape (n, {self.channels}), recebido {block.shape}")
         times = np.asarray(timestamps, dtype=float).ravel()
         if times.size != block.shape[0]:
             raise ValueError("um timestamp por integração é obrigatório")
@@ -485,9 +475,7 @@ class SdhdfRecorder:
                 "NUMBER_OF_CHANNELS": self.channels,
                 "NUMBER_OF_POLARISATIONS": 1,
                 "POLARISATION_TYPE": "XX",
-                "REQUESTED_INTEGRATION_TIME": self.metadata.get(
-                    "tempo_integracao_sec", 1.0
-                ),
+                "REQUESTED_INTEGRATION_TIME": self.metadata.get("tempo_integracao_sec", 1.0),
                 "NUMBER_OF_BINS": 1,
                 "CHANNEL_WIDTH": self.sample_rate_hz / self.channels / 1e3,
             },
