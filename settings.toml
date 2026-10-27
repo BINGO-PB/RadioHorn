@@ -22,6 +22,13 @@ publish_hz = 5.0
 history_rows = 300
 control_timeout = 2.0
 
+[discovery]
+# Vazio = sub-redes derivadas das interfaces locais. O rfstream deriva apenas do
+# endereço da rota padrão (150.165.37.0/24), então a rede da USB-Ethernet onde
+# ficam o USRP e o Raspberry Pi precisa ser listada explicitamente.
+subnets = ["192.168.10.0/24", "150.165.37.0/24"]
+control_port = 50001
+
 [output]
 filename_prefix = "obs"
 directory = "~/MiniHorn/observacoes"
