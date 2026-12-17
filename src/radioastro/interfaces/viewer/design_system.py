@@ -172,6 +172,52 @@ body, .bk-root, .bk-root label, .bk-root span, .bk-root .bk-slider-title, .bk-ro
     box-shadow: 0 0 0 4px rgba(6, 182, 212, 0.4) !important;
 }
 
+/* Caixas discretas da coluna de parâmetros de aquisição */
+.param-box {
+    background: rgba(2, 6, 23, 0.55) !important;
+    border: 1px solid rgba(148, 163, 184, 0.16) !important;
+    border-left: 2px solid rgba(245, 158, 11, 0.45) !important;
+    border-radius: 10px !important;
+    padding: 10px 12px 12px 12px !important;
+    gap: 4px !important;
+}
+
+.param-box label,
+.param-box .bk-slider-title {
+    font-size: 11px !important;
+    text-transform: none !important;
+    letter-spacing: 0 !important;
+    color: #94a3b8 !important;
+}
+
+/* Painel de configurações da suíte (cogwheel da barra lateral). O Panel
+   renderiza dentro de um shadow root, então estas regras precisam vir do
+   raw_css injetado (o CSS do template.html não alcança). */
+.config-overlay {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 1000 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: rgba(3, 7, 18, 0.72) !important;
+    backdrop-filter: blur(6px) !important;
+    padding: 24px !important;
+}
+
+.config-card {
+    background: #0f172a !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    border-radius: 14px !important;
+    padding: 18px !important;
+    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.55) !important;
+    margin: auto !important;
+}
+
+.config-hidden {
+    display: none !important;
+}
+
 /* Abas */
 .bk-tabs-header .bk-tab {
     font-size: 13px !important;

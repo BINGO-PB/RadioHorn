@@ -1,0 +1,44 @@
+[operator]
+name = "RadioHorn"
+antenna = "Minihorn-01"
+
+[instrument]
+frequency_mhz = 1420.0
+sample_rate_mhz = 2.0
+gain_db = 40
+
+[processing]
+fft_bins = 4096
+integration_time_sec = 1.0
+calibration_mode = "COLD"
+window = "hann"
+baseline_window_sec = 300.0
+remove_dc = true
+
+[rfstream]
+target = "tcp://192.168.10.2:50001"
+publish_hz = 5.0
+history_rows = 300
+control_timeout = 2.0
+
+[discovery]
+subnets = []
+control_port = 50001
+timeout = 1.0
+workers = 64
+ssh = true
+ssh_port = 22
+ssh_timeout = 10.0
+max_ssh_hosts = 8
+username = ""
+password = ""
+key_path = "~/.ssh/id_ed25519"
+uhd = true
+uhd_timeout = 10.0
+uhd_addrs = []
+local = true
+cache_seconds = 15.0
+
+[output]
+filename_prefix = "obs_sdr"
+directory = "data/observations"

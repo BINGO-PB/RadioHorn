@@ -43,6 +43,13 @@ Thumbs.db
 data/*.h5
 data/*.hdf5
 data/*.hdf
+# Estado de execução do serviço (PID do console):
+data/run/
+viewer.pid
+
+# Catálogos de simulação (LAB/HI): ~140 MB, baixados por `radioastro-lab`
+data/surveys/
+
 # A efeméride é versionada explicitamente:
 de421.bsp
 !data/skyfield/de421.bsp

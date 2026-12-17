@@ -62,6 +62,54 @@ def test_baseline_automatica_escolhe_a_janela_mais_quieta():
     assert not (30.0 <= inicio <= 40.0)
 
 
+def test_baseline_do_minuto_mais_baixo_usa_o_segmento_de_menor_nivel():
+    """Capturar baseline: mediana do minuto mais baixo, não da janela toda."""
+    pedestal = np.full(8, -60.0)
+    historico = []
+    for indice in range(300):  # 5 min de observação
+        # dois minutos com o céu mais baixo (120-180 s) e o resto mais alto
+        nivel = 0.0 if 120 <= indice < 180 else 6.0
+        historico.append((float(indice), pedestal + nivel))
+
+    baseline, inicio = cal.baseline_do_minuto_mais_baixo(
+        historico, janela_max_sec=900.0, segmento_sec=60.0
+    )
+
+    assert baseline is not None
+    assert np.allclose(baseline, pedestal, atol=1e-6)
+    # a janela escolhida precisa estar sobre o trecho baixo (120-180 s)
+    assert 60.0 <= inicio <= 180.0
+
+
+def test_baseline_do_minuto_mais_baixo_ignora_o_historico_antigo():
+    """O recorte de 15 min olha só o passado recente da observação."""
+    pedestal = np.full(4, -50.0)
+    historico = [(float(indice), pedestal) for indice in range(60)]
+    # trecho muito mais baixo, mas antigo demais para entrar no recorte
+    historico += [(1000.0 + indice, pedestal - 30.0) for indice in range(60)]
+    historico += [(float(2000 + indice), pedestal + 2.0) for indice in range(60)]
+
+    baseline, _inicio = cal.baseline_do_minuto_mais_baixo(
+        historico, janela_max_sec=900.0, segmento_sec=60.0
+    )
+
+    assert baseline is not None
+    assert np.allclose(baseline, pedestal + 2.0)
+
+
+def test_arpls_convive_com_canais_mascarados():
+    """Canal com NaN (clipping) não pode espalhar NaN pela baseline."""
+    valores = np.full(64, -40.0)
+    valores[10:14] = np.nan
+
+    baseline = cal.arpls_baseline(valores)
+
+    assert np.isnan(baseline[10:14]).all()
+    fora = np.ones(64, dtype=bool)
+    fora[10:14] = False
+    assert np.allclose(baseline[fora], -40.0, atol=1e-6)
+
+
 def test_baseline_da_selecao_usa_o_retangulo_do_waterfall():
     freqs = np.array([1.0, 2.0, 3.0, 4.0])
     historico = [
@@ -197,7 +245,7 @@ def test_mesmo_hdf_recebe_calibracao_e_astronomy(settings_file, tmp_path):
                 resume=multi.exists(),
             ) as recorder:
                 recorder.append(
-                    np.full((1, 8), nivel),
+                    cal.db_para_linear(np.full((1, 8), nivel)),
                     timestamps=[1000.0 + indice],
                     frequencies_hz=freqs,
                 )
@@ -229,7 +277,7 @@ def test_calibracao_de_um_unico_arquivo(tmp_path):
             resume=multi.exists(),
         ) as recorder:
             recorder.append(
-                np.vstack([espectro] * 2),
+                cal.db_para_linear(np.vstack([espectro] * 2)),
                 timestamps=[1000.0, 1001.0],
                 frequencies_hz=freqs * 1e6,
             )

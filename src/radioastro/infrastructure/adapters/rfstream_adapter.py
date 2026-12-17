@@ -11,8 +11,10 @@ Nada aqui importa Panel: o controlador pode ser usado em notebook ou teste.
 
 from __future__ import annotations
 
+import logging
 import queue
 import threading
+import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -23,6 +25,24 @@ from radioastro.application.live_data import LiveDataHub, SpectrumSnapshot
 
 if TYPE_CHECKING:  # h5py só é necessário quando há gravação de verdade
     from radioastro.infrastructure.adapters.sdhdf_adapter import SdhdfRecorder
+
+logger = logging.getLogger(__name__)
+
+# Mensagens com que o rfstream encerra uma aquisição quando o rádio perde
+# amostras. No USRP um overflow (O) faz o ``read`` estourar o timeout, e o
+# serviço derruba a sessão exigindo novo ``configure()``. Para a astronomia isso
+# não é motivo de perder a observação inteira: a integração incompleta é
+# descartada e a medida continua no mesmo arquivo.
+_MARCAS_OVERFLOW = (
+    "overflow",
+    "overrun",
+    "out of sequence",
+    "delivered no samples",
+    "timed out",
+    "timeout",
+)
+_INTERVALO_RECUPERACAO_S = 2.0
+"""Tempo mínimo entre duas retomadas (evita laço se o rádio não voltar)."""
 
 
 class RFStreamError(RuntimeError):
@@ -57,6 +77,11 @@ class RFStreamController:
         self._running = False
         self._recorder: SdhdfRecorder | None = None
         self._last_recorded_timestamp: float | None = None
+        # Overflows contados nesta sessão e quantas vezes a aquisição foi
+        # retomada depois de um deles (aparecem no cartão de status).
+        self._overflows = 0
+        self._recuperacoes = 0
+        self._ultima_recuperacao = 0.0
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -110,6 +135,9 @@ class RFStreamController:
         self._last_recorded_timestamp = None
         self._status = self._wait(service.start(), "iniciar")
         self._running = True
+        self._overflows = 0
+        self._recuperacoes = 0
+        self._ultima_recuperacao = 0.0
         return self._status
 
     def stop(self) -> RFStatus:
@@ -146,11 +174,48 @@ class RFStreamController:
     def poll(self) -> SpectrumSnapshot | None:
         """Non-blocking tick: drain events, record and publish the newest row."""
         self._drain_events()
+        self._recuperar_apos_overflow()
         dataset = self._drain_spectra()
         if dataset is None:
             return None
         self._record(dataset)
         return self._publish(dataset)
+
+    def _recuperar_apos_overflow(self) -> bool:
+        """Reconfigura e reinicia a aquisição após um overflow/timeout.
+
+        Um overflow do USRP chega como erro de aquisição e o ``rfstream``
+        desmonta a sessão (novo ``configure()`` obrigatório). Em vez de encerrar
+        a observação, reaplicamos as mesmas ``ObservationSettings`` e voltamos a
+        transmitir: o SDHDF segue aberto e as integrações continuam nele.
+
+        Returns:
+            ``True`` quando a aquisição foi retomada.
+        """
+        erro = (self._last_error or "").lower()
+        if not erro or not self._running or self._settings is None:
+            return False
+        if not any(marca in erro for marca in _MARCAS_OVERFLOW):
+            return False
+        agora = time.monotonic()
+        if agora - self._ultima_recuperacao < _INTERVALO_RECUPERACAO_S:
+            return False
+        self._ultima_recuperacao = agora
+        service = self._ensure_service()
+        try:
+            self._wait(service.configure(self._settings), "reconfigurar após overflow")
+            self._wait(service.start(), "retomar após overflow")
+        except RFStreamError as exc:
+            logger.warning("não foi possível retomar após overflow: %s", exc)
+            return False
+        self._overflows += 1
+        self._recuperacoes += 1
+        self._last_error = None
+        logger.warning(
+            "aquisição retomada após overflow do backend (%d retomada(s))",
+            self._recuperacoes,
+        )
+        return True
 
     def _drain_events(self) -> None:
         service = self._service
@@ -235,19 +300,39 @@ class RFStreamController:
                 "state": ClientState.DISCONNECTED.value,
                 "source": self.config.target,
                 "streaming": False,
+                "overflows": self._overflows,
+                "recovered": self._recuperacoes,
                 "error": self._last_error,
             }
         return {
-            "state": str(status.state),
+            "state": self._estado_da_observacao(status),
             "source": status.source,
-            "streaming": status.streaming,
+            "streaming": self._running,
             "sample_rate_mhz": status.sample_rate / 1e6,
             "center_frequency_mhz": status.center_frequency / 1e6,
             "gain": status.gain,
             "samples_received": status.samples_received,
             "lost_packets": status.lost_packets,
+            "overflows": self._overflows,
+            "recovered": self._recuperacoes,
             "error": self._last_error,
         }
+
+    def _estado_da_observacao(self, status: RFStatus) -> str:
+        """Estado do console (não o do daemon, que transmite desde o connect).
+
+        Um ``rfstreamd`` reporta ``streaming`` já no connect; mostrar isso na
+        interface faria o cartão ficar verde antes de qualquer aquisição e
+        continuar verde depois do *Parar*.
+        """
+        estado = getattr(status.state, "value", status.state)
+        if not self._running and estado == ClientState.STREAMING.value:
+            return (
+                ClientState.CONFIGURED.value
+                if self._settings is not None
+                else ClientState.CONNECTED.value
+            )
+        return str(estado)
 
     @property
     def running(self) -> bool:

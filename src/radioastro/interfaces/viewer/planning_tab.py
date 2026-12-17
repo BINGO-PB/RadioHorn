@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import io
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 import astropy.units as u
@@ -18,6 +18,12 @@ from astropy.time import Time
 from radioastro.domain.shared.value_objects.observatory import Observatory
 from radioastro.domain.shared.value_objects.time_range import TimeRange
 from radioastro.infrastructure.adapters.skyfield_adapter import SkyfieldProvider
+from radioastro.interfaces.viewer.config import (
+    load_settings,
+    site_settings,
+    site_timezone,
+    site_window,
+)
 from radioastro.interfaces.viewer.design_system import PALETTE, apply_plot_theme
 
 # Inicializar extensões
@@ -77,8 +83,10 @@ def _square_plot_theme(plot, element) -> None:
 class PlanningTab:
     """Aba de Planejamento para o dashboard Panel."""
 
-    def __init__(self) -> None:
+    def __init__(self, settings_path: str | None = None) -> None:
         self.provider = SkyfieldProvider()
+        self.settings_path = settings_path
+        self.settings = load_settings(settings_path)
 
         # 1. Componentes de Entrada (Widgets)
         self.observer_input = pn.widgets.TextInput(
@@ -102,15 +110,16 @@ class PlanningTab:
         self.lon_input = pn.widgets.FloatInput(name="Longitude (graus)", value=-35.88)
         self.el_input = pn.widgets.FloatInput(name="Altitude (m)", value=550.0)
 
-        # Datas e Horas (fuso de Brasília por padrão)
-        local_tz = ZoneInfo("America/Recife")
-        now_local = datetime.now(local_tz)
-        self.start_date_picker = pn.widgets.DatetimePicker(
-            name="Data/Hora de Início", value=now_local
-        )
-        self.end_date_picker = pn.widgets.DatetimePicker(
-            name="Data/Hora de Fim", value=now_local + timedelta(hours=4)
-        )
+        # Datas e Horas: a posição e a janela vêm de ``[site]`` nas configurações
+        # (evento atual), com o fuso do sítio.
+        site = site_settings(self.settings)
+        inicio, fim = site_window(self.settings)
+        self.local_tz = site_timezone(self.settings)
+        self.lat_input.value = float(site["latitude"])
+        self.lon_input.value = float(site["longitude"])
+        self.el_input.value = float(site["elevation_m"])
+        self.start_date_picker = pn.widgets.DatetimePicker(name="Data/Hora de Início", value=inicio)
+        self.end_date_picker = pn.widgets.DatetimePicker(name="Data/Hora de Fim", value=fim)
         self.interval_select = pn.widgets.Select(
             name="Intervalo de Amostragem",
             options={"5 minutos": 5, "15 minutos": 15, "30 minutos": 30, "1 hora": 60},
@@ -140,18 +149,14 @@ class PlanningTab:
             end=30.0,
         )
 
-        self.calculate_btn = pn.widgets.Button(
-            name="Calcular Visibilidade", button_type="primary"
-        )
+        self.calculate_btn = pn.widgets.Button(name="Calcular Visibilidade", button_type="primary")
 
         # Configurar interatividade de visibilidade para coordenadas customizadas
         self.target_select.param.watch(self._toggle_custom_coords, "value")
 
         # 2. Componentes de Saída (Plots e Tabelas)
         self.plot_polar_pane = pn.pane.HoloViews(
-            self._placeholder(
-                "Apontamento Alt/Az — aguardando cálculo...", square=True
-            ),
+            self._placeholder("Apontamento Alt/Az — aguardando cálculo...", square=True),
             sizing_mode="fixed",
             width=PLOT_HEIGHT,
             height=PLOT_HEIGHT,
@@ -276,12 +281,8 @@ class PlanningTab:
                 target = self.custom_coords.value
 
             # Cria os objetos de tempo UTC a partir da interface
-            start_time_utc = self._converter_para_utc(
-                self.start_date_picker.value.isoformat()
-            )
-            end_time_utc = self._converter_para_utc(
-                self.end_date_picker.value.isoformat()
-            )
+            start_time_utc = self._converter_para_utc(self.start_date_picker.value.isoformat())
+            end_time_utc = self._converter_para_utc(self.end_date_picker.value.isoformat())
 
             # Calcula a trajetória usando o provedor Skyfield
             track = self.provider.calculate_track(
@@ -347,14 +348,29 @@ class PlanningTab:
 
             erro_titulo = f"Erro no cálculo: {e!s}"
             self.plot_polar_pane.object = self._placeholder(erro_titulo, square=True)
-            self.plot_mollweide_pane.object = self._placeholder(
-                "Aguardando correção..."
-            )
+            self.plot_mollweide_pane.object = self._placeholder("Aguardando correção...")
 
         finally:
             self.calculate_btn.loading = False
 
     # -- apontamento -------------------------------------------------------
+
+    def aplicar_settings(self, settings: dict) -> None:
+        """Reaplica sítio e janela do evento (ao carregar uma configuração).
+
+        Chamado pelo painel de controle quando uma configuração da suíte é
+        carregada, para o planejamento e a carta celeste acompanharem sem
+        precisar reiniciar o console.
+        """
+        self.settings = settings
+        site = site_settings(settings)
+        inicio, fim = site_window(settings)
+        self.local_tz = site_timezone(settings)
+        self.lat_input.value = float(site["latitude"])
+        self.lon_input.value = float(site["longitude"])
+        self.el_input.value = float(site["elevation_m"])
+        self.start_date_picker.value = inicio
+        self.end_date_picker.value = fim
 
     def _observatory_location(self) -> EarthLocation:
         return EarthLocation(
@@ -477,9 +493,7 @@ class PlanningTab:
             frame=self._altaz_frame(obstime),
         )
         position_angle = np.linspace(0.0, 360.0, 145) * u.deg
-        ring = center.directional_offset_by(
-            position_angle, self.fwhm_input.value / 2.0 * u.deg
-        )
+        ring = center.directional_offset_by(position_angle, self.fwhm_input.value / 2.0 * u.deg)
         return ring.alt.deg, ring.az.deg
 
     def _pointing_radec(self, obstime: Time) -> tuple[float, float]:
@@ -491,15 +505,11 @@ class PlanningTab:
         ).transform_to("icrs")
         return float(pointing.ra.deg), float(pointing.dec.deg)
 
-    def _pointing_radec_ring(
-        self, ra_deg: float, dec_deg: float
-    ) -> tuple[np.ndarray, np.ndarray]:
+    def _pointing_radec_ring(self, ra_deg: float, dec_deg: float) -> tuple[np.ndarray, np.ndarray]:
         """Footprint do feixe (raio = FWHM/2) em torno do centro equatorial."""
         center = SkyCoord(ra=ra_deg * u.deg, dec=dec_deg * u.deg, frame="icrs")
         position_angle = np.linspace(0.0, 360.0, 145) * u.deg
-        ring = center.directional_offset_by(
-            position_angle, self.fwhm_input.value / 2.0 * u.deg
-        )
+        ring = center.directional_offset_by(position_angle, self.fwhm_input.value / 2.0 * u.deg)
         return ring.ra.deg, ring.dec.deg
 
     def _build_polar_plot(self, df: pd.DataFrame, obstime: Time) -> hv.Overlay:
@@ -522,9 +532,7 @@ class PlanningTab:
             )
         )
         layers.append(
-            hv.Points(
-                df_polar, kdims=POLAR_KDIMS, vdims=["hora", "altitude", "azimuth"]
-            ).opts(
+            hv.Points(df_polar, kdims=POLAR_KDIMS, vdims=["hora", "altitude", "azimuth"]).opts(
                 color=PALETTE["acento_1"],
                 size=6,
                 tools=["hover"],
@@ -552,9 +560,7 @@ class PlanningTab:
 
         beam_alt, beam_az = self._pointing_altaz_ring(obstime)
         beam_x, beam_y = self._polar_xy(beam_alt, beam_az)
-        center_x, center_y = self._polar_xy(
-            [self.pointing_alt.value], [self.pointing_az.value]
-        )
+        center_x, center_y = self._polar_xy([self.pointing_alt.value], [self.pointing_az.value])
         layers.append(
             hv.Path((beam_x, beam_y), kdims=POLAR_KDIMS).opts(
                 color=PALETTE["secundaria"], line_width=2.0, line_dash="dashed"
@@ -738,14 +744,14 @@ class PlanningTab:
             hooks=[apply_plot_theme, _hide_cartesian_grid],
         )
 
-    @staticmethod
-    def _with_local_time(df: pd.DataFrame) -> pd.DataFrame:
+    def _with_local_time(self, df: pd.DataFrame) -> pd.DataFrame:
         """Garante a coluna ``hora_local`` (hh:mm) usada nos rótulos dos gráficos."""
         if "hora_local" in df.columns:
             return df
         df = df.copy()
         timestamp = pd.to_datetime(df["timestamp"], utc=True)
-        df["hora_local"] = timestamp.dt.tz_convert(LOCAL_TZ).dt.strftime("%H:%M")
+        fuso = getattr(self, "local_tz", LOCAL_TZ)
+        df["hora_local"] = timestamp.dt.tz_convert(fuso).dt.strftime("%H:%M")
         return df
 
     def _render_sky_plots(self, df: pd.DataFrame, obstime: Time) -> None:
@@ -765,9 +771,7 @@ class PlanningTab:
                 return obj.item()
             return obj
 
-        track_limpo = [
-            {k: converter(v) for k, v in ponto.items()} for ponto in self.last_track
-        ]
+        track_limpo = [{k: converter(v) for k, v in ponto.items()} for ponto in self.last_track]
 
         plan_data = {
             "plan_id": f"plan_{datetime.now().strftime('%Y%m%d_%H%M%S')}",

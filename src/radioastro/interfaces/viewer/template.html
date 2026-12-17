@@ -71,13 +71,16 @@
     border-radius: 0.5rem;
   }
 
-  /* Staggered Entrance (Cascade Drop-in) */
+  /* Staggered Entrance (Cascade Drop-in). O estado final precisa ter
+     transform: none — um transform residual (fill-mode: forwards) transforma
+     o ancestral em containing block e quebra o position: fixed do painel de
+     configurações. */
   @keyframes dropIn {
     0% { opacity: 0; transform: translateY(12px) scale(0.99); }
-    100% { opacity: 1; transform: translateY(0) scale(1); }
+    100% { opacity: 1; transform: none; }
   }
   .animate-drop-in {
-    animation: dropIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: dropIn 0.4s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   /* Command Palette Modal Animation */
@@ -163,15 +166,13 @@
           </button>
         </div>
         <div data-tilt data-tilt-max="10" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.2">
-          <button id="btn-control" onclick="showTab('control', 'Controle SDR')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-[#131b2e]">
+          <button id="btn-control" onclick="showTab('control', 'Painel de Controle')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-[#131b2e]">
             <i class="fa-solid fa-sliders w-5"></i>
-            Controle SDR
+            Painel de Controle
           </button>
         </div>
-        <!-- Aba "Tempo Real" desabilitada a pedido: o vivo agora é o Controle SDR.
-             Para reativar, remova o atributo hidden deste bloco. -->
-        <div hidden data-tilt data-tilt-max="10" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.2">
-          <button id="btn-dashboard" onclick="showTab('dashboard', 'Gráficos em Tempo Real')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-[#131b2e]">
+        <div data-tilt data-tilt-max="10" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.2">
+          <button id="btn-realtime" onclick="showTab('realtime', 'Tempo Real')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-[#131b2e]">
             <i class="fa-solid fa-chart-line w-5"></i>
             Tempo Real
           </button>
@@ -183,11 +184,24 @@
           </button>
         </div>
         <div data-tilt data-tilt-max="10" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.2">
-            <button id="btn-history" onclick="showTab('history', 'Histórico')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-[#131b2e]">
+            <button id="btn-history" onclick="showTab('history', 'Observações')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-[#131b2e]">
               <i class="fa-solid fa-database w-5"></i>
-              Histórico
+              Observações
             </button>
           </div>
+        <div data-tilt data-tilt-max="10" data-tilt-speed="400" data-tilt-glare="true" data-tilt-max-glare="0.2">
+            <button id="btn-console" onclick="showTab('console', 'Console')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-[#131b2e]">
+              <i class="fa-solid fa-terminal w-5"></i>
+              Console
+            </button>
+          </div>
+        <button id="btn-config-suite" type="button" onclick="abrirConfiguracoes()"
+                title="Configurações do RadioHorn Suite"
+                aria-label="Configurações do RadioHorn Suite"
+                class="mt-4 w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-xs font-medium text-slate-400 hover:text-amber-400 hover:bg-[#131b2e] border border-white/5 transition-all">
+          <i class="fa-solid fa-gear w-5"></i>
+          Configurações
+        </button>
       </nav>
     </div>
 
@@ -247,9 +261,10 @@
         {{ embed(roots.tab_control) }}
       </div>
 
-      {# Tab Dashboard desabilitada: reative este bloco junto com
-         ENABLE_DASHBOARD em app.py. Comentário Jinja é obrigatório aqui, para
-         o embed(roots.tab_dashboard) não ser avaliado. #}
+      {# Aba Tempo Real: waterfall, espectro integrado e comandos de análise. #}
+      <div id="tab-content-realtime" class="tab-pane hidden">
+        {{ embed(roots.tab_realtime) }}
+      </div>
 
       <!-- Tab Skymap -->
       <div id="tab-content-skymap" class="tab-pane hidden">
@@ -259,6 +274,11 @@
       <!-- Tab History -->
       <div id="tab-content-history" class="tab-pane hidden">
         {{ embed(roots.tab_history) }}
+      </div>
+
+      <!-- Tab Console -->
+      <div id="tab-content-console" class="tab-pane hidden">
+        {{ embed(roots.tab_console) }}
       </div>
 
     </main>
@@ -295,7 +315,7 @@
     <li>
       <button onclick="document.getElementById('btn-history').click(); document.getElementById('cmd-palette').close();" class="w-full text-left px-4 py-3 hover:bg-white/5 rounded-lg transition-all duration-300 ease-out flex items-center gap-3">
         <i class="fa-solid fa-database text-slate-400 w-5 text-center"></i>
-        <span>Analisar Histórico</span>
+        <span>Analisar Observações</span>
       </button>
     </li>
   </ul>
@@ -353,6 +373,41 @@
     setSidebarCollapsed(!sidebar.classList.contains('is-collapsed'));
   }
 
+  // Cogwheel da barra lateral: abre o diálogo de configurações da suíte,
+  // que é um Modal do Panel embutido na aba Controle SDR. O Bokeh 3.6+ renderiza
+  // os widgets dentro de shadow roots, então a busca precisa ser recursiva.
+  function _acharConfig(root, depth) {
+    if (!root || depth > 10 || !root.querySelectorAll) return null;
+    const direto = root.querySelector('.config-open');
+    if (direto) {
+      // O Bokeh renderiza o <button> real dentro do shadow root do modelo.
+      return (direto.shadowRoot && direto.shadowRoot.querySelector('button'))
+        || direto.querySelector('button') || direto;
+    }
+    for (const host of root.querySelectorAll('*')) {
+      if (host.shadowRoot) {
+        const achado = _acharConfig(host.shadowRoot, depth + 1);
+        if (achado) return achado;
+      }
+    }
+    return null;
+  }
+
+  function abrirConfiguracoes() {
+    const aba = document.getElementById('btn-control');
+    if (aba) aba.click();
+    // O botão do Panel é minúsculo e só existe depois que a aba monta.
+    const disparar = () => {
+      const alvo = _acharConfig(document, 0);
+      if (!alvo) return false;
+      alvo.click();
+      return true;
+    };
+    if (!disparar()) {
+      setTimeout(disparar, 400);
+    }
+  }
+
   (function restoreSidebar() {
     try {
       if (localStorage.getItem('minihorn-sidebar-collapsed') === '1') {
@@ -380,6 +435,9 @@
       targetPane.style.animation = 'none';
       targetPane.offsetHeight; /* força reflow do browser */
       targetPane.style.animation = null;
+      // Sem a classe depois do efeito: um transform residual transformaria a
+      // aba em containing block e quebraria o position: fixed do overlay.
+      setTimeout(() => targetPane.classList.remove('animate-drop-in'), 500);
     }
     
     // Atualizar o título da barra superior

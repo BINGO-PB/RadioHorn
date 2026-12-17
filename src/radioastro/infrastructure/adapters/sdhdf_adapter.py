@@ -21,6 +21,7 @@ carregar um arquivo de 24 h na memória.
 
 from __future__ import annotations
 
+import logging
 import socket
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
@@ -47,6 +48,17 @@ HISTORY_PATH = "metadata/history"
 
 PROCESS_NAME = "minihorn.acquire"
 
+logger = logging.getLogger("radioastro.sdhdf")
+"""Log da gravação SDHDF.
+
+O Console filtra por origem, e a gravação não acontece no ``bingo_sdhdf`` (que
+só fornece o ``factory``): sem este logger a aba mostrava rfstream e nada do
+arquivo que estava sendo escrito.
+"""
+
+_ROWS_LOG_INTERVAL = 60
+"""A cada quantas integrações o progresso da gravação entra no log."""
+
 
 def _decode(value: Any) -> Any:
     """Decode numpy/HDF5 byte strings into ``str`` (recursively for scalars)."""
@@ -55,6 +67,14 @@ def _decode(value: Any) -> Any:
     if isinstance(value, np.bytes_):
         return value.tobytes().decode("utf-8", errors="replace").rstrip("\x00")
     return value
+
+
+def _int_ou(valor: Any, padrao: int) -> int:
+    """Contagem inteira tolerante a ``None``/``"N/A"``/texto do cabeçalho."""
+    try:
+        return int(valor)
+    except (TypeError, ValueError):
+        return int(padrao)
 
 
 def _row_dict(data: Any, row: int = 0) -> dict[str, Any]:
@@ -74,6 +94,26 @@ def _node_data(document: SdhdfDocument, path: str) -> Any:
         raise TypeError(f"{path} não é um dataset")
     data = node.data
     return data.load() if isinstance(data, LazyDataset) else data
+
+
+def potencia_para_db(bloco: np.ndarray) -> np.ndarray:
+    """Converte um bloco de potência linear (a unidade do SDHDF) em dB.
+
+    O rfstream entrega potência linear e é assim que o arquivo é gravado; todo
+    o resto do Minihorn (calibração, baseline, estatísticas do console) trabalha
+    em dB. Canais não positivos ou não finitos viram ``NaN`` em vez de ``-inf``.
+
+    A saída é ``float32`` como o arquivo: um espectrômetro de 4096 canais com
+    horas de integrações já é grande o bastante para que o ``float64``
+    intermediário dobrasse o pico de memória (valores em dB com 7 dígitos
+    significativos são mais que suficientes).
+    """
+    valores = np.asarray(bloco, dtype=np.float32)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        resultado = np.log10(valores).astype(np.float32, copy=False)
+    resultado *= np.float32(10.0)
+    resultado[~np.isfinite(valores) | (valores <= 0)] = np.nan
+    return resultado
 
 
 def _blocos_from_history(document: SdhdfDocument) -> list[dict[str, Any]]:
@@ -167,6 +207,11 @@ def _header(document: SdhdfDocument) -> dict[str, Any]:
         "status": header.get("OBSERVATION_STATUS"),
         "integracoes": band.get("NUMBER_OF_INTEGRATIONS"),
         "canais": band.get("NUMBER_OF_CHANNELS"),
+        # Eixo 1 de ``astronomy_data/data``: um produto por polarização. O
+        # padrão do esquema é 2, mas gravações antigas (e o nosso recorder)
+        # trazem 1 — quem lê precisa saber quantos são para escolher.
+        "produtos": _int_ou(band.get("NUMBER_OF_POLARISATIONS"), 1),
+        "bins": _int_ou(band.get("NUMBER_OF_BINS"), 1),
         "fonte": _fonte_from_history(document),
         "modos": _modos_from_history(document),
         "blocos": _blocos_from_history(document),
@@ -179,10 +224,49 @@ class SdhdfProvider:
 
     def metadados(self, filepath: str | Path) -> dict[str, Any]:
         """Return the observation metadata (no waterfall is loaded)."""
-        return _header(factory.read_sdhdf(filepath, lazy=True))
+        path = Path(filepath).expanduser()
+        dados = _header(factory.read_sdhdf(path, lazy=True))
+        # A forma do array é a verdade sobre os eixos: arquivos escritos por
+        # outras ferramentas podem trazer ``NUMBER_OF_POLARISATIONS`` no
+        # cabeçalho diferente do eixo 1 de ``data`` (visto num arquivo com 2
+        # produtos e o cabeçalho dizendo 1).
+        try:
+            with h5py.File(path, "r") as handle:
+                if DATA_PATH in handle:
+                    forma = handle[DATA_PATH].shape
+                    dados["integracoes"] = int(forma[0])
+                    dados["produtos"] = int(forma[1])
+                    dados["canais"] = int(forma[2])
+                    dados["bins"] = int(forma[3])
+        except OSError:  # arquivo em gravação/ilegível: fica o cabeçalho
+            pass
+        return dados
 
-    def carregar_lazy(self, filepath: str | Path) -> xr.DataArray:
-        """Return the waterfall as a lazy ``(time, frequency)`` DataArray."""
+    def carregar_lazy(
+        self,
+        filepath: str | Path,
+        *,
+        produto: int = 0,
+        binario: int = 0,
+    ) -> xr.DataArray:
+        """Return the waterfall as a lazy ``(time, frequency)`` DataArray in dB.
+
+        O arquivo guarda potência linear (``astronomy_data/data``); a conversão
+        para dB é feita aqui, por bloco e sob demanda, para que o painel, a
+        calibração e a baseline recebam sempre a mesma unidade do gráfico ao
+        vivo (``SpectrumSnapshot.power_db``).
+
+        Args:
+            filepath: arquivo SDHDF.
+            produto: índice no eixo 1 de ``data`` (um produto por polarização).
+                Arquivos com um único produto (o caso do nosso recorder) usam 0.
+            binario: índice no eixo 3 (bins de fase); ``0`` no caso comum.
+
+        Raises:
+            ValueError: o arquivo não tem o conjunto de dados pedido, com a
+                quantidade disponível na mensagem (o painel mostra isso ao
+                usuário em vez de exibir um gráfico silenciosamente vazio).
+        """
         path = Path(filepath).expanduser().resolve()
         if not path.is_file():
             raise FileNotFoundError(f"Arquivo não encontrado: {path}")
@@ -197,8 +281,23 @@ class SdhdfProvider:
 
         raw = handle[DATA_PATH]
         n_rows, n_products, n_channels, n_bins = raw.shape
+        produto = int(produto)
+        binario = int(binario)
+        if not 0 <= produto < n_products:
+            handle.close()
+            raise ValueError(
+                f"{path.name}: não há conjunto de dados {produto + 1} "
+                f"(o arquivo tem {n_products}: escolha entre 0 e {n_products - 1})."
+            )
+        if not 0 <= binario < n_bins:
+            handle.close()
+            raise ValueError(f"{path.name}: não há binário {binario + 1} (o arquivo tem {n_bins}).")
+
         chunks = (max(1, min(256, n_rows)), 1, n_channels, 1)
-        lazy = da.from_array(raw, chunks=chunks, lock=True)[:, 0, :, 0]
+        lazy = da.from_array(raw, chunks=chunks, lock=True)[:, produto, :, binario]
+        # dB por bloco: mantém a leitura preguiçosa e a decimação do painel
+        # (a média de canais no acúmulo continua sendo feita em dB, como antes).
+        lazy = lazy.map_blocks(potencia_para_db, dtype=float)
 
         times = handle[TIME_PATH][:] if TIME_PATH in handle else np.arange(n_rows, dtype=float)
         if FREQUENCY_PATH in handle:
@@ -216,20 +315,30 @@ class SdhdfProvider:
                 "time": np.asarray(times, dtype=float),
                 "frequency": np.asarray(frequencies_mhz, dtype=float),
             },
-            name="power",
+            name="power_db",
             attrs={
                 **attrs,
                 "path": str(path),
                 "sdhdf_version": document.version,
                 "center_frequency": float(attrs.get("frequencia_central_mhz") or 0.0),
                 "sample_rate": float(attrs["raw"].get("CHANNEL_WIDTH") or 0.0) * n_channels * 1e3,
-                "unit": "linear power",
+                "unit": "dB",
+                "stored_unit": "linear power",
+                "produtos": int(n_products),
+                "produto": produto,
+                "bins": int(n_bins),
             },
         )
 
-    def carregar(self, filepath: str | Path) -> xr.DataArray:
+    def carregar(
+        self,
+        filepath: str | Path,
+        *,
+        produto: int = 0,
+        binario: int = 0,
+    ) -> xr.DataArray:
         """Return the waterfall eagerly (whole array in memory)."""
-        return self.carregar_lazy(filepath).compute()
+        return self.carregar_lazy(filepath, produto=produto, binario=binario).compute()
 
     def validar(self, filepath: str | Path) -> list[str]:
         """Return the SDHDF validation errors (empty when the file is valid)."""
@@ -261,6 +370,7 @@ class SdhdfRecorder:
         center_frequency_hz: float,
         sample_rate_hz: float,
         gain: float | None = None,
+        polarizacoes: int = 1,
         metadata: Mapping[str, Any] | None = None,
         overwrite: bool = False,
         resume: bool = False,
@@ -268,12 +378,15 @@ class SdhdfRecorder:
     ) -> None:
         if channels <= 0:
             raise ValueError("channels deve ser positivo")
+        if polarizacoes <= 0:
+            raise ValueError("polarizacoes deve ser positivo")
         if overwrite and resume:
             raise ValueError("overwrite e resume são mutuamente exclusivos")
         self.path = Path(path).expanduser()
         if self.path.suffix not in {".hdf", ".hdf5", ".h5"}:
             self.path = self.path.with_suffix(".hdf")
         self.channels = int(channels)
+        self.polarizacoes = int(polarizacoes)
         self.center_frequency_hz = float(center_frequency_hz)
         self.sample_rate_hz = float(sample_rate_hz)
         self.gain = gain
@@ -322,7 +435,7 @@ class SdhdfRecorder:
                 beams=1,
                 include_system=True,
                 compression=self.compression,
-                band_shape=BandShape(channels=self.channels),
+                band_shape=BandShape(channels=self.channels, polarisations=self.polarizacoes),
             )
             factory.record_software_version(
                 self.path,
@@ -351,6 +464,16 @@ class SdhdfRecorder:
 
         self._epoch = self._utc_start.timestamp()
         self._opened = True
+        logger.info(
+            "SDHDF %s: %s · %d canais · %.3f MHz · %.3f MS/s · modo %s%s",
+            "retomado" if self.resume else "criado",
+            self.path.name,
+            self.channels,
+            self.center_frequency_hz / 1e6,
+            self.sample_rate_hz / 1e6,
+            self.metadata.get("modo_observacao", "SKY"),
+            f" · {self._rows_written} integrações já no arquivo" if self._rows_written else "",
+        )
         return self.path
 
     def append(
@@ -360,14 +483,29 @@ class SdhdfRecorder:
         timestamps: Sequence[float],
         frequencies_hz: Sequence[float] | np.ndarray,
     ) -> int:
-        """Append integrated rows shaped ``(n, channels)``; return total rows."""
+        """Append integrated rows; return total rows.
+
+        ``power`` vem como ``(n, channels)`` (um produto, o caso do console
+        atual) ou ``(n, polarisations, channels)`` quando o receptor entrega
+        mais de um produto por integração.
+        """
         if not self._opened:
             raise RuntimeError("chame open() antes de append()")
-        block = np.asarray(power, dtype=np.float32)
-        if block.ndim != 2 or block.shape[1] != self.channels:
-            raise ValueError(f"power deve ter shape (n, {self.channels}), recebido {block.shape}")
+        bloco = np.asarray(power, dtype=np.float32)
+        if bloco.ndim == 2:
+            if self.polarizacoes != 1:
+                raise ValueError(
+                    f"power deve ter shape (n, {self.polarizacoes}, {self.channels}) "
+                    f"para {self.polarizacoes} produtos, recebido {bloco.shape}"
+                )
+            bloco = bloco[:, np.newaxis, :]
+        if bloco.ndim != 3 or bloco.shape[1:] != (self.polarizacoes, self.channels):
+            raise ValueError(
+                f"power deve ter shape (n, {self.polarizacoes}, {self.channels}), "
+                f"recebido {bloco.shape}"
+            )
         times = np.asarray(timestamps, dtype=float).ravel()
-        if times.size != block.shape[0]:
+        if times.size != bloco.shape[0]:
             raise ValueError("um timestamp por integração é obrigatório")
 
         frequencies_mhz = np.asarray(frequencies_hz, dtype=float).ravel() / 1e6
@@ -375,16 +513,24 @@ class SdhdfRecorder:
             raise ValueError(
                 f"frequencies deve ter {self.channels} canais, recebido {frequencies_mhz.size}"
             )
-        frequencies_2d = np.tile(frequencies_mhz, (block.shape[0], 1))
+        frequencies_2d = np.tile(frequencies_mhz, (bloco.shape[0], 1))
 
         factory.append_integrations(
             self.path,
             band=BAND,
-            payload=block[:, np.newaxis, :, np.newaxis],
+            payload=bloco[:, :, :, np.newaxis],
             times_s=times - self._epoch,
             frequencies_mhz=frequencies_2d,
         )
-        self._rows_written += block.shape[0]
+        self._rows_written += bloco.shape[0]
+        if self._rows_written % _ROWS_LOG_INTERVAL < bloco.shape[0]:
+            # Sem isso o único sinal da gravação era o contador do painel; aqui
+            # o Console mostra o arquivo crescendo em tempo real.
+            logger.info(
+                "SDHDF %s: %d integrações gravadas",
+                self.path.name,
+                self._rows_written,
+            )
         return self._rows_written
 
     def close(self, *, status: str = "closed") -> None:
@@ -406,6 +552,12 @@ class SdhdfRecorder:
             arguments=f"integrations={self._rows_written}",
         )
         self._opened = False
+        logger.info(
+            "SDHDF %s: fechado (%s) com %d integrações",
+            self.path.name,
+            status,
+            self._rows_written,
+        )
 
     # -- introspection -----------------------------------------------------
 

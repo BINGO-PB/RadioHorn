@@ -45,9 +45,9 @@ def test_deferred_mounts_immediately_without_session():
 def test_non_default_tabs_wait_for_client_load():
     """As abas com gráficos são montadas só no onload da sessão.
 
-    A aba "Gráficos em Tempo Real" está desabilitada (``ENABLE_DASHBOARD``),
-    por isso são três abas adiadas. Além delas, o carregamento da sessão também
-    é usado para disparar a descoberta de hardware do rfstream.
+    São cinco abas adiadas (painel de controle, tempo real, mapa celeste,
+    observações e console). Além delas, o carregamento da sessão também é usado
+    para disparar a descoberta de hardware do rfstream.
     """
     doc = _session_document()
 
@@ -55,7 +55,7 @@ def test_non_default_tabs_wait_for_client_load():
         app_module.create_app()
         queued = list(pn.state._onload.get(doc, []))
 
-    assert len(queued) == 4
+    assert len(queued) == 6
 
     for callback, _threaded in queued:
         callback()
@@ -83,7 +83,14 @@ def test_plots_do_not_share_axis_ranges(settings_file):
     skymap = SkyMapViewer()
     try:
         root = pn.panel(
-            pn.Column(control.get_layout(), planning.get_layout(), skymap.get_layout())
+            pn.Column(
+                # Os gráficos vivos ficam na aba Tempo Real desde a
+                # separação entre Painel de Controle e Tempo Real.
+                control.get_layout(),
+                control.get_realtime_layout(),
+                planning.get_layout(),
+                skymap.get_layout(),
+            )
         ).get_root(Document())
 
         plots: list[Plot] = []
@@ -134,3 +141,4 @@ def test_template_embeda_apenas_roots_existentes():
     assert embutidos
     assert embutidos <= registrados, f"roots ausentes: {embutidos - registrados}"
     assert "tab_dashboard" not in embutidos
+    assert "tab_realtime" in embutidos

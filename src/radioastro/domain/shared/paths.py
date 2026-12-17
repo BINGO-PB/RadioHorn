@@ -10,7 +10,8 @@ Variáveis reconhecidas:
 ``MINIHORN_DATA_DIR``
     Raiz dos dados versionados/baixados (padrão: ``<repo>/data``).
 ``MINIHORN_OBSERVATIONS_DIR``
-    Onde as observações são gravadas (padrão: ``~/MiniHorn/observacoes``).
+    Onde as observações são gravadas (padrão: ``<data>/observations``, ou seja
+    ``data/observations`` na raiz do projeto).
 ``MINIHORN_SKYFIELD_DIR``
     Onde as efemérides do Skyfield ficam (padrão: ``<data>/skyfield``).
 """
@@ -54,9 +55,14 @@ def get_skyfield_dir() -> Path:
 
 
 def get_observations_dir() -> Path:
-    """Retorna o diretório onde as observações são gravadas."""
+    """Retorna o diretório onde as observações são gravadas.
+
+    O padrão é ``data/observations`` na raiz do projeto (o mesmo diretório que
+    o console lista no Registro/aba Observações); ``MINIHORN_OBSERVATIONS_DIR``
+    sobrescreve para quem grava fora do repositório.
+    """
     env = os.environ.get("MINIHORN_OBSERVATIONS_DIR")
-    path = Path(env).expanduser() if env else Path.home() / "MiniHorn" / "observacoes"
+    path = Path(env).expanduser() if env else get_data_dir() / "observations"
     path.mkdir(parents=True, exist_ok=True)
     return path
 

@@ -18,6 +18,7 @@ Requisitos: Python 3.11–3.13 e `uv >= 0.9`.
 
 ```bash
 uv run radioastro-viewer        # console em http://localhost:5006
+uv run radioastro-stop          # encerra o console em execução (PID em data/run)
 uv run pytest                   # suíte completa
 uv run pytest -m "not integration and not hardware"
 uv run pytest --cov=radioastro --cov-report=html
