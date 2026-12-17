@@ -6,7 +6,7 @@ O projeto usa **uv**. Não instale com `pip -e .`: o ambiente depende dos
 repositórios irmãos `rfstream` e `bingo_sdhdf`.
 
 ```bash
-cd Minihorn
+cd RadioHorn
 ./scripts/bootstrap.sh
 # ou, se os irmãos já existem:
 uv sync

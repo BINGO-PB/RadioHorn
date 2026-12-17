@@ -43,7 +43,7 @@ O Minihorn usa `uv` e espera os dois repositórios irmãos:
 
 ```
 RADIOHORN_PROJECT/
-├── Minihorn/       # este repositório
+├── RadioHorn/       # este repositório
 ├── rfstream/       # BINGO-PB/rfstream (commit fixado no scripts/bootstrap.sh)
 └── bingo_sdhdf/    # BINGO-PB/bingo_sdhdf (commit fixado no scripts/bootstrap.sh)
 ```
@@ -51,8 +51,8 @@ RADIOHORN_PROJECT/
 O caminho mais curto:
 
 ```bash
-git clone https://github.com/barosil/Minihorn.git
-cd Minihorn
+git clone https://github.com/BINGO-PB/RadioHorn.git
+cd RadioHorn
 ./scripts/bootstrap.sh        # clona os irmãos e roda `uv sync`
 ```
 

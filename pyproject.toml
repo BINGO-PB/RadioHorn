@@ -82,10 +82,10 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/bingo-collaboration/minihorn"
+Homepage = "https://github.com/BINGO-PB/RadioHorn"
 Documentation = "https://minihorn.readthedocs.io"
-Repository = "https://github.com/bingo-collaboration/minihorn.git"
-"Bug Tracker" = "https://github.com/bingo-collaboration/minihorn/issues"
+Repository = "https://github.com/BINGO-PB/RadioHorn.git"
+"Bug Tracker" = "https://github.com/BINGO-PB/RadioHorn/issues"
 
 [project.scripts]
 radioastro-viewer = "radioastro.interfaces.viewer.app:main"
