@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: >-
+  If you use this software, please cite it using the metadata from this file
+  and reference the BINGO Collaboration.
+type: software
+title: "RadioHorn / Minihorn — radio astronomy spectrometer and scientific console"
+authors:
+  - name: "BINGO Collaboration"
+  - name: "BINGO-PB Team"
+    website: "https://bingotelescope.org"
+repository-code: "https://github.com/BINGO-PB/RadioHorn"
+url: "https://bingotelescope.org"
+abstract: >-
+  Minihorn radio astronomy spectrometer and scientific console built on rfstream and bingo_sdhdf, with planning, SDR control, visualization and SDHDF recording.
+keywords:
+  - radio astronomy
+  - cosmology
+  - BINGO telescope
+  - 21cm intensity mapping
+license: MIT
+version: "0.3.0"
+date-released: 2026-12-17

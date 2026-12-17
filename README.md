@@ -7,6 +7,10 @@
 [![uv](https://img.shields.io/badge/managed%20by-uv-261230.svg)](https://docs.astral.sh/uv/)
 [![BINGO Collaboration](https://img.shields.io/badge/BINGO-Collaboration-purple.svg)](http://www.bingotelescope.org/)
 
+[![CI](https://github.com/BINGO-PB/RadioHorn/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/BINGO-PB/RadioHorn/actions/workflows/ci-cd.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/)
+
 ---
 
 ## O que o Minihorn é
