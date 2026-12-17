@@ -1938,7 +1938,7 @@ docs = [
     { name = "sphinx-rtd-theme" },
 ]
 uhd = [
-    { name = "uhd", marker = "sys_platform == 'win32'" },
+    { name = "uhd", marker = "python_full_version >= '3.12' and sys_platform == 'win32'" },
 ]
 zmq = [
     { name = "pyzmq" },
@@ -1983,7 +1983,7 @@ requires-dist = [
     { name = "sphinx-rtd-theme", marker = "extra == 'docs'", specifier = ">=1.1.0" },
     { name = "tomli-w", specifier = ">=1.0" },
     { name = "tqdm", specifier = ">=4.66" },
-    { name = "uhd", marker = "sys_platform == 'win32' and extra == 'uhd'", specifier = ">=4.11" },
+    { name = "uhd", marker = "python_full_version != '3.11.*' and sys_platform == 'win32' and extra == 'uhd'", specifier = ">=4.11" },
     { name = "xarray", specifier = ">=2024.1" },
 ]
 provides-extras = ["uhd", "zmq", "docs"]
