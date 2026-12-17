@@ -3,7 +3,7 @@
 
 @Author: Luciano Barosi
 @Date: 15.04.2022
-@Links: https://github.com/lbarosi/callisto
+@Links: https://github.com/BINGO-PB/CallistoSpectrometer
 
 """
 

@@ -18,7 +18,7 @@ project:
       email: lbarosi@df.ufcg.edu.br
       affiliation:
         - id: UFCG
-  github: https://github.com/BINGO-PB/INTRO
+  github: https://github.com/BINGO-PB/RadioHorn
   license: CC-BY-4.0
   open_access: true
   exports:
