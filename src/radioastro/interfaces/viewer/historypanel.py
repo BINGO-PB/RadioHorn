@@ -881,10 +881,10 @@ class HistoryPanel:
         self.pipe_waterfall.send((self._freqs, self._tempos, matriz))
 
     def _plot_waterfall(self, data, x_range=None, y_range=None, bounds=None):
-        """Waterfall frequência (x) × tempo (y) da observação inteira.
+        """Waterfall frequência (x) x tempo (y) da observação inteira.
 
         A matriz completa é rasterizada pelo Datashader na resolução do
-        gráfico: um arquivo de horas (milhares de integrações × milhares de
+        gráfico: um arquivo de horas (milhares de integrações x milhares de
         canais) chega ao navegador como uma imagem pequena, sem decimar a
         observação nem perder a estrutura (linha, RFI, banda passante).
         """

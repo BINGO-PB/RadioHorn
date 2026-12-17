@@ -11,7 +11,7 @@ from radioastro.domain.simulation.models import FeixeGaussiano
 
 @runtime_checkable
 class CuboHI(Protocol):
-    """Cubo espectral de HI (posição × posição × velocidade).
+    """Cubo espectral de HI (posição x posição x velocidade).
 
     Qualquer implementação — o levantamento LAB em FITS ou um cubo sintético de
     teste — serve para a simulação, desde que devolva o espectro já suavizado

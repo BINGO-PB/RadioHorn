@@ -74,7 +74,7 @@ def _hook_eixo_de_velocidade(plot, element, faixa_dados=None) -> None:
     A faixa dos dados vem por ``partial`` (ver :meth:`SkyMapViewer._plot_espectro`):
     deduzi-la do ``element`` não é confiável, porque num ``Overlay`` a dimensão 0
     agregada pode misturar as camadas e devolver algo como ``(0, 1422)`` — foi o
-    que esticou o eixo para 0–1400 MHz.
+    que esticou o eixo para 0-1400 MHz.
     """
     from bokeh.models import CustomJS, LinearAxis, Range1d
 

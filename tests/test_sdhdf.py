@@ -171,7 +171,7 @@ def test_recorder_recusa_payload_com_produtos_trocados(tmp_path):
         polarizacoes=2,
     )
     recorder.open()
-    with pytest.raises(ValueError, match="polarizacoes|2"):
+    with pytest.raises(ValueError, match=r"polarizacoes|2"):
         recorder.append(
             np.ones((1, 8)),
             timestamps=[0.0],

@@ -14,6 +14,7 @@ espectral vêm do WCS.
 
 from __future__ import annotations
 
+import contextlib
 import os
 from pathlib import Path
 
@@ -214,11 +215,9 @@ class LabHICube:
             for canal in range(n_canais):
                 amostra = [0] * self._wcs.naxis
                 amostra[self._eixo_espectral] = canal
-                referencia = [amostra[i] if i >= 0 else 0 for i in range(self._wcs.naxis)]
                 valores.append(0)
             # ``all_pix2world`` espera uma coordenada por eixo; monta as outras
             # com o valor de referência e lê só a espectral.
-            outras = [0.0 if i != self._eixo_espectral else 0.0 for i in range(self._wcs.naxis)]
             pixels = np.zeros((n_canais, self._wcs.naxis))
             pixels[:, self._eixo_espectral] = np.arange(n_canais)
             espectrais = spectral.all_pix2world(pixels[:, self._eixo_espectral], 0)
@@ -261,10 +260,7 @@ class LabHICube:
 
         alvo = SkyCoord(l=l_deg * u.deg, b=b_deg * u.deg, frame="galactic")
         ctype = " ".join(str(c) for c in self._wcs_celeste.wcs.ctype).upper()
-        if "GLON" in ctype or "GLAT" in ctype:
-            mundo = alvo
-        else:
-            mundo = alvo.transform_to("icrs")
+        mundo = alvo if "GLON" in ctype or "GLAT" in ctype else alvo.transform_to("icrs")
         try:
             x, y = self._wcs_celeste.all_world2pix(
                 mundo.spherical.lon.deg, mundo.spherical.lat.deg, 0
@@ -273,7 +269,7 @@ class LabHICube:
             return None
         if not (np.isfinite(x) and np.isfinite(y)):
             return None
-        return int(round(float(x))), int(round(float(y)))
+        return round(float(x)), round(float(y))
 
     def espectro(
         self,
@@ -317,10 +313,8 @@ class LabHICube:
         return self._velocidades, np.asarray(espectro, dtype=float)
 
     def close(self) -> None:
-        try:
+        with contextlib.suppress(Exception):
             self._hdu.close()
-        except Exception:
-            pass
 
     def __enter__(self) -> LabHICube:
         return self
@@ -349,7 +343,7 @@ class LabHealpixCube:
     """Levantamento LAB em mapas HEALPix (um FITS por velocidade, do LAMBDA).
 
     Cada arquivo ``LAB_cut±NNN.fits`` traz um mapa RING de nside 512 guardado
-    como tabela (3072 linhas × 2 colunas de 1024 valores). Ler as 93 fatias a
+    como tabela (3072 linhas x 2 colunas de 1024 valores). Ler as 93 fatias a
     cada apontamento custaria ~1,2 GB de disco: aqui o cubo é **degradado** para
     um nside compatível com o feixe (a média de blocos de pixels é inofensiva
     para um feixe de graus) e guardado em ``data/surveys/cache``. Depois disso o
@@ -398,7 +392,7 @@ class LabHealpixCube:
                 raise ValueError(f"{caminho.name}: nenhuma extensão com dados")
         mapa = valores.ravel()
         if nside <= 0:  # sem NSIDE no cabeçalho: deduz do número de pixels
-            nside = int(round(np.sqrt(mapa.size / 12.0)))
+            nside = round(np.sqrt(mapa.size / 12.0))
         return mapa, nside
 
     @staticmethod
