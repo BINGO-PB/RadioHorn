@@ -233,8 +233,8 @@ def test_usrp_accepts_25_mhz(settings_file):
         panel.close()
 
 
-def test_integrated_spectrum_uses_band_and_time_window(settings_file):
-    """O espectro integrado recorta a banda e integra a janela temporal."""
+def test_integrated_spectrum_uses_full_band_and_time_window(settings_file):
+    """O espectro integrado cobre a banda inteira e integra a janela temporal."""
     panel = ControlPanel(settings_path=settings_file)
     try:
         freqs = np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float32)
@@ -244,20 +244,16 @@ def test_integrated_spectrum_uses_band_and_time_window(settings_file):
         panel._history.append((0.0, np.array([10.0, 20.0, 30.0, 40.0], dtype=np.float32)))
         panel._history.append((10.0, np.array([20.0, 40.0, 60.0, 80.0], dtype=np.float32)))
 
-        panel.band_slider.start = 1.0
-        panel.band_slider.end = 4.0
-        panel.band_slider.value = (2.0, 3.0)
-
         panel.window_slider.value = 30
         band, power = panel.integrated_spectrum()
-        np.testing.assert_allclose(band, [2.0, 3.0])
-        np.testing.assert_allclose(power, [30.0, 45.0])
+        np.testing.assert_allclose(band, [1.0, 2.0, 3.0, 4.0])
+        np.testing.assert_allclose(power, [15.0, 30.0, 45.0, 60.0])
 
         # janela curta: só a última amostra entra na integração
         panel.window_slider.value = 5
         band, power = panel.integrated_spectrum()
-        np.testing.assert_allclose(band, [2.0, 3.0])
-        np.testing.assert_allclose(power, [40.0, 60.0])
+        np.testing.assert_allclose(band, [1.0, 2.0, 3.0, 4.0])
+        np.testing.assert_allclose(power, [20.0, 40.0, 60.0, 80.0])
     finally:
         panel.close()
 
@@ -289,7 +285,7 @@ def test_control_panel_widgets_follow_plan_layout(settings_file):
         assert panel.calib_select.name == "Modo de Observação"
         assert panel.integ_input.description  # tooltip do tempo de integração
         assert not hasattr(panel, "window_select")  # Janela FFT saiu dos parâmetros
-        assert panel.band_slider.name.startswith("Banda integrada")
+        assert not hasattr(panel, "band_slider")  # Banda integrada não tem uso prático
         assert panel.window_slider.name.startswith("Janela de integração")
         assert panel.source_select.name == "Fonte RF"
     finally:
@@ -545,8 +541,6 @@ def test_estatistica_media_ou_mediana_no_espectro_integrado(settings_file):
         panel._history.clear()
         panel._history.append((0.0, np.array([10.0, 10.0, 10.0], dtype=np.float32)))
         panel._history.append((10.0, np.array([30.0, 30.0, 30.0], dtype=np.float32)))
-        panel.band_slider.start, panel.band_slider.end = 1.0, 3.0
-        panel.band_slider.value = (1.0, 3.0)
         panel.window_slider.value = 30
 
         _, media = panel.integrated_spectrum()
@@ -594,9 +588,22 @@ def test_espectro_integrado_desenha_baseline_suavizada_min_max(settings_file):
         # baseline + suavizada + min + max + métrica
         assert len(element) == 5
         rotulos = [camada.label for camada in element]
-        assert rotulos[:3] == ["Baseline", "Suavizada (Savitzky-Golay)", "Mínimo"]
-        assert rotulos[-1] == "Métrica"
-        assert element.opts.get("plot").kwargs["show_legend"] is True
+        # A métrica padrão do console é a mediana (descarta spikes de RFI).
+        assert rotulos == [
+            "Baseline",
+            "Espectro suavizado",
+            "Mínimo",
+            "Máximo",
+            "Métrica (Mediana)",
+        ]
+        opcoes = element.opts.get("plot").kwargs
+        assert opcoes["show_legend"] is True
+        assert opcoes["legend_position"] == "bottom"
+
+        # a métrica carrega o texto da estatística escolhida
+        panel.stat_select.value = "Média"
+        media = panel._plot_espectro(dados)
+        assert media.get(4).label == "Métrica (Média)"
 
         # valores já subtraídos, com a calibração mostrada em dB (não em kelvin)
         calibrado = {
@@ -627,8 +634,6 @@ def test_calibracao_publica_medidas_em_db(settings_file):
         panel._freqs_mhz = freqs
         panel._history.clear()
         panel._history.append((0.0, np.array([0.0, 0.0], dtype=np.float32)))
-        panel.band_slider.start, panel.band_slider.end = 1.0, 2.0
-        panel.band_slider.value = (1.0, 2.0)
         panel.window_slider.value = 10
 
         panel._calibracao = Calibracao(
@@ -692,7 +697,7 @@ def test_robust_limits_ignore_an_isolated_dc_spike():
 
     low, high = ControlPanel._robust_limits(linha)
 
-    assert high < -70.0          # o pico ficou de fora
+    assert high < -70.0  # o pico ficou de fora
     assert low <= -80.0
 
 

@@ -40,6 +40,7 @@ dependencies = [
     # Astronomia
     "astropy>=6.0",
     "astropy-iers-data",
+    "astropy-healpix>=1.0",
     "skyfield>=1.49",
     # Aquisição e formato
     "rfstream[xarray,viz,hdf5]>=1.0.0",
@@ -88,6 +89,8 @@ Repository = "https://github.com/bingo-collaboration/minihorn.git"
 
 [project.scripts]
 radioastro-viewer = "radioastro.interfaces.viewer.app:main"
+radioastro-stop = "radioastro.interfaces.viewer.cli:main"
+radioastro-lab = "radioastro.infrastructure.adapters.lab_hi_adapter:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

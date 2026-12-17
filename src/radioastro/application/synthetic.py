@@ -29,9 +29,7 @@ class VerdadeSintetica:
     rfi_db: float
 
 
-def banda_passante(
-    frequencies_mhz: np.ndarray, ondulacao_db: float = 1.5
-) -> np.ndarray:
+def banda_passante(frequencies_mhz: np.ndarray, ondulacao_db: float = 1.5) -> np.ndarray:
     """Banda passante suave (ganho relativo, 1.0 no centro)."""
     freqs = np.asarray(frequencies_mhz, dtype=float)
     if freqs.size < 2 or freqs.max() == freqs.min():
@@ -60,9 +58,7 @@ def espectro_sintetico(
 
     linha = t_linha_k * np.exp(-0.5 * ((freqs - linha_mhz) / largura_mhz) ** 2)
     potencia = banda_passante(freqs, ondulacao_db) * (t_sys_k + linha)
-    potencia = potencia + gerador.normal(
-        scale=ruido_db * t_sys_k / 10.0, size=freqs.size
-    )
+    potencia = potencia + gerador.normal(scale=ruido_db * t_sys_k / 10.0, size=freqs.size)
 
     if rfi_db:
         potencia = potencia * db_para_linear(
@@ -114,13 +110,18 @@ def gravar_observacao(
     fonte: str = "sintetico://",
     operator: str = "demo",
 ) -> Path:
-    """Grava uma observação SDHDF a partir de espectros já gerados."""
+    """Grava uma observação SDHDF a partir de espectros já gerados (em dB).
+
+    O SDHDF guarda potência linear (a unidade que o rfstream entrega); os
+    espectros sintéticos nascem em dB e são convertidos aqui, para que a leitura
+    de volta devolva exatamente os dB de entrada.
+    """
     from radioastro.infrastructure.adapters.sdhdf_adapter import SdhdfRecorder
 
     caminho = Path(path)
     caminho.parent.mkdir(parents=True, exist_ok=True)
     freqs = np.asarray(frequencies_mhz, dtype=float)
-    dados = np.atleast_2d(np.asarray(spectra, dtype=np.float32))
+    dados = db_para_linear(np.atleast_2d(np.asarray(spectra, dtype=np.float32)))
     agora = time.time()
 
     with SdhdfRecorder(
@@ -158,12 +159,8 @@ def gerar_exemplo(
     freqs = eixo_de_frequencia(channels=channels)
     agora = time.strftime("%Y%m%d_%H%M%S")
 
-    quente = np.vstack(
-        [espectro_de_carga(freqs, t_hot_k, seed=seed + 1) for _ in range(3)]
-    )
-    frio = np.vstack(
-        [espectro_de_carga(freqs, t_cold_k, seed=seed + 2) for _ in range(3)]
-    )
+    quente = np.vstack([espectro_de_carga(freqs, t_hot_k, seed=seed + 1) for _ in range(3)])
+    frio = np.vstack([espectro_de_carga(freqs, t_cold_k, seed=seed + 2) for _ in range(3)])
     ceu, _ = espectro_sintetico(freqs, seed=seed)
     ceu_bloco = np.vstack([ceu for _ in range(3)])
 

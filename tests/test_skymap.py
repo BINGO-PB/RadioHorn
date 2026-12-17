@@ -46,3 +46,62 @@ def test_live_update_toggle(settings_file):
     assert viewer._periodic_cb is not None
     viewer._on_toggle_update(None)
     assert viewer._periodic_cb is None
+
+
+class _CuboFalso:
+    """Catálogo de teste: devolve um espectro gaussiano na velocidade pedida."""
+
+    def __init__(self) -> None:
+        self.chamadas: list[tuple[float, float]] = []
+
+    @property
+    def resolucao_deg(self) -> float:
+        return 0.1
+
+    def espectro(self, *, l_deg, b_deg, feixe):
+        import numpy as np
+
+        self.chamadas.append((l_deg, b_deg))
+        velocidades = np.linspace(-100.0, 100.0, 41)
+        return velocidades, 20.0 * np.exp(-0.5 * (velocidades / 15.0) ** 2)
+
+
+def test_slider_de_tempo_move_o_apontamento_e_recalcula(settings_file):
+    """17 passos de 15 min (4 h); o espectro é calculado uma vez por passo."""
+    from datetime import timedelta
+
+    viewer = SkyMapViewer(settings_path=str(settings_file))
+    cubo = _CuboFalso()
+    viewer._cubo_hi = cubo
+
+    assert len(viewer.time_slider.options) == 17  # 4 h / 15 min + 1
+    inicio = viewer._horario_do_passo(0)
+    assert viewer._horario_do_passo(1) - inicio == timedelta(minutes=15)
+
+    viewer.time_slider.value = 4
+    assert viewer._passo_atual == 4
+    assert cubo.chamadas, "o slider precisa disparar a simulação"
+    primeiro = viewer._espectros[4]
+
+    # voltar ao mesmo passo reaproveita o cache (nada novo é calculado)
+    chamadas = len(cubo.chamadas)
+    viewer.time_slider.value = 0
+    viewer.time_slider.value = 4
+    assert len(cubo.chamadas) == chamadas + 1  # só o passo 0 foi calculado
+    assert viewer._espectros[4] is primeiro
+    assert len(viewer._espectros) == 2
+
+
+def test_espectro_do_passo_usa_o_feixe_da_antena(settings_file):
+    """O FWHM do widget de abertura entra na simulação."""
+    from radioastro.domain.simulation import FeixeGaussiano
+
+    viewer = SkyMapViewer(settings_path=str(settings_file))
+    viewer._cubo_hi = _CuboFalso()
+    viewer.beam_width_input.value = 6.0
+    viewer.time_slider.value = 2
+
+    espectro = viewer._espectros[2]
+    assert espectro.feixe.fwhm_deg == 6.0
+    assert espectro.feixe.sigma_deg == FeixeGaussiano(fwhm_deg=6.0).sigma_deg
+    assert espectro.pico_k > 0

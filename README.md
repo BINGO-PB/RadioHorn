@@ -30,8 +30,9 @@ SdhdfRecorder ── bingo_sdhdf ── arquivo .hdf (SDHDF v4.0 / variante BING
 - **Formato de dados** é o [`bingo_sdhdf`](https://github.com/BINGO-PB/bingo_sdhdf):
   gravação incremental em `beam_0/band_0/astronomy_data/{data,time,frequency}`,
   com `metadata/primary_header`, `history` e `software_versions`.
-- **Interface científica** é deste repositório: cinco abas (Planejamento,
-  Controle SDR, Tempo Real, Mapa de Apontamento, Histórico).
+- **Interface científica** é deste repositório: seis abas (Planejamento,
+  Controle SDR, Tempo Real — hoje desabilitada, Mapa Celeste, Observações e
+  Console de diagnóstico/logs).
 
 Não existe mais um mock próprio nem um segundo formato HDF5: tudo o que a
 interface exibe ou grava vem do mesmo pipeline.
@@ -92,6 +93,17 @@ uv run radioastro-viewer
 # http://localhost:5006
 ```
 
+Para encerrar o console que está rodando (em outro terminal):
+
+```bash
+uv run radioastro-stop           # encerra o serviço em execução
+uv run radioastro-stop --status  # só informa se há serviço no ar
+uv run radioastro-viewer --stop  # atalho equivalente
+```
+
+O PID fica em `data/run/viewer.pid` (ou em `MINIHORN_PID_FILE`), então parar o
+serviço não depende de caçar o processo na mão.
+
 Equivalente via Panel (útil em desenvolvimento):
 
 ```bash
@@ -141,8 +153,8 @@ simulação continua disponível. Detalhes do contrato em
 
 ## Dados e Skyfield
 
-- Observações: `~/MiniHorn/observacoes/*.hdf` (configurável por
-  `MINIHORN_OBSERVATIONS_DIR` ou `[output].directory`).
+- Observações: `data/observations/*.hdf` (relativo à raiz do projeto;
+  configurável por `MINIHORN_OBSERVATIONS_DIR` ou `[output].directory`).
 - Efemérides: `data/skyfield/de421.bsp` (configurável por
   `MINIHORN_SKYFIELD_DIR` / `MINIHORN_SKYFIELD_EPHEMERIS`).
 - Configuração: `settings.toml` na raiz do repositório

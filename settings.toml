@@ -2,6 +2,17 @@
 name = "RadioHorn"
 antenna = "Minihorn-01"
 
+# Sítio e janela do evento: a aba Planejamento e a carta celeste abrem com
+# estes valores. Datas em ISO local; ``end`` vazio = início + 4 h.
+[site]
+name = "Expotec 2026"
+latitude = -7.1881850
+longitude = -34.8040565
+elevation_m = 550.0
+timezone = "America/Recife"
+start = "2026-10-29T15:00"
+end = "2026-10-29T18:00"
+
 [instrument]
 frequency_mhz = 1420.0
 sample_rate_mhz = 2.0
@@ -12,23 +23,23 @@ fft_bins = 4096
 integration_time_sec = 1.0
 calibration_mode = "SKY"
 window = "hann"
-# Um front end real entrega um pico de LO no centro da banda; sem remover a
-# média por quadro esse bin domina a escala de cor do waterfall.
 remove_dc = true
+# Recorte (s) de histórico usado por "Capturar baseline": no máximo 15 min,
+# dentro dos quais o painel escolhe o minuto de menor nível.
+baseline_window_sec = 900.0
+# Clipping: canais a mais de clip_db dB da mediana do bandpass do primeiro
+# minuto saem do waterfall, do espectro integrado e da baseline.
+clip_enabled = false
+clip_db = 6.0
 
 [rfstream]
-target = "uhd://192.168.10.13"
+target = "tcp://192.168.10.2:50001"
 publish_hz = 5.0
-history_rows = 300
+history_rows = 900
 control_timeout = 2.0
 
-[discovery]
-# Vazio = sub-redes derivadas das interfaces locais. O rfstream deriva apenas do
-# endereço da rota padrão (150.165.37.0/24), então a rede da USB-Ethernet onde
-# ficam o USRP e o Raspberry Pi precisa ser listada explicitamente.
-subnets = ["192.168.10.0/24", "150.165.37.0/24"]
-control_port = 50001
-
 [output]
-filename_prefix = "obs"
-directory = "~/MiniHorn/observacoes"
+filename_prefix = "obs_sdr"
+# Relativo à raiz do projeto quando não for absoluto; é o diretório em que a
+# aba Observações procura os arquivos.
+directory = "data/observations"
